@@ -182,30 +182,41 @@ export async function verifyPackagedStartupPrompt(
     ],
   });
   const errors = errorLog(t);
-  t.after(async () => client.stop());
   client.onEvent(errors.rpcEvent);
-  const settled = new Promise<void>((resolve) => {
+  let timer: NodeJS.Timeout | undefined;
+  const settled = new Promise<void>((resolve, reject) => {
+    timer = setTimeout(
+      () => reject(new Error("The startup message's run did not settle within 90 seconds.")),
+      90_000,
+    );
     client.onEvent((event: { type: string }) => {
       if (event.type === "agent_settled") resolve();
     });
   });
-  await client.start();
-  await settled;
+  // Stop Pi before the temporary directory is removed: Pi still writes into it, and a running
+  // Pi keeps the test process alive.
+  try {
+    await client.start();
+    await settled;
 
-  const messages = (await client.getMessages()).filter((message) => message.role !== "system");
-  assert.deepEqual(
-    messages.map((message) => message.role),
-    ["user", "assistant"],
-  );
-  const assistant = messages.at(-1);
-  assert.ok(assistant?.role === "assistant");
-  assert.equal(assistant.model, options.modelId);
-  assert.equal(
-    assistant.stopReason,
-    "stop",
-    assistant.errorMessage !== undefined ? describeFailure(assistant) : undefined,
-  );
-  assert.doesNotMatch(client.getStderr(), /Failed to load extension|not a function/);
+    const messages = (await client.getMessages()).filter((message) => message.role !== "system");
+    assert.deepEqual(
+      messages.map((message) => message.role),
+      ["user", "assistant"],
+    );
+    const assistant = messages.at(-1);
+    assert.ok(assistant?.role === "assistant");
+    assert.equal(assistant.model, options.modelId);
+    assert.equal(
+      assistant.stopReason,
+      "stop",
+      assistant.errorMessage !== undefined ? describeFailure(assistant) : undefined,
+    );
+    assert.doesNotMatch(client.getStderr(), /Failed to load extension|not a function/);
+  } finally {
+    clearTimeout(timer);
+    await client.stop();
+  }
   t.diagnostic(
     `Pi ${piVersion} packaged ${packageVersion}: startup prompt on ${options.modelId} passed.`,
   );
