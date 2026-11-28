@@ -162,9 +162,13 @@ for (const scenario of [
 ]) {
   test(`shows the end and full size of ${scenario.name}`, async (t) => {
     const directory = await mkdtemp(join(tmpdir(), "pi-command-output-test-"));
-    t.after(() => rm(directory, { recursive: true, force: true }));
     const output = new CommandOutputAccumulator(relative(tmpdir(), join(directory, "output")));
-    t.after(() => output.discard());
+    // Discard first: the output file may still be opening, and removing its directory then
+    // makes the open fail.
+    t.after(async () => {
+      await output.discard();
+      await rm(directory, { recursive: true, force: true });
+    });
     output.append("a\n");
     // Chunks split the line, as a process's output does.
     const line = "x".repeat(scenario.lineBytes - 1) + "y";
