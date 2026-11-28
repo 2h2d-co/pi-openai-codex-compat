@@ -59,6 +59,7 @@ test("registers the combined Codex compatibility extension", () => {
   ]);
   for (const event of [
     "session_start",
+    "before_agent_start",
     "session_before_compact",
     "session_tree",
     "message_end",

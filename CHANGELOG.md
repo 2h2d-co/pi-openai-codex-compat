@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Hold a prompt sent while Pi is still starting the session until this extension has set up the session. Pi accepts a prompt while it runs the extensions' `session_start` handlers one after another, for example while another extension is slow to start. Until this extension's handlers had run, Pi's own Codex provider sent the request with `web.run` and `image_gen.imagegen` as plain functions, whatever the settings said, and Codex refused it with an invalid `input[N].tools[M].name`. A user message that another extension sends at startup failed the same way, and a session on another provider, such as Anthropic, declared the same tools in its first request. Compaction that starts in that window now waits too, so it uses the settings applied to the session. Reported by [@jwiegley](https://github.com/jwiegley) in [#75](https://github.com/2h2d-co/pi-openai-codex-compat/issues/75).
+
 ## 0.0.38 - 2026-11-28
 
 ### Changed

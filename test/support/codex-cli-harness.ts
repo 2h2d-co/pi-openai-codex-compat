@@ -19,6 +19,7 @@ import { packageArchive } from "./package-archive.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const fixture = join(root, "test/support/codex-cli-extension.ts");
+const startupFixture = join(root, "test/support/startup-prompt-extension.ts");
 const instruction = (marker: string) =>
   `The current system marker is ${marker}. A later system or developer message can update ` +
   "this marker. Always use the newest marker, which replaces every earlier marker. " +
@@ -56,15 +57,18 @@ export async function linkProductionDependencies(packageRoot: string): Promise<v
   assert.equal(existsSync(join(modules, "@earendil-works")), false);
 }
 
-export async function verifyPackagedCli(
-  t: TestContext,
-  options: {
-    live: boolean;
-    lite: boolean;
-    modelId: string;
-    replay?: "function" | "foreign" | "model";
-  },
-): Promise<void> {
+type PackagedCli = {
+  temporary: string;
+  agent: string;
+  packageRoot: string;
+  cli: string;
+  piVersion: string;
+  packageVersion: string;
+  token: string;
+};
+
+/** Extract the package archive with its production dependencies and select the Pi CLI. */
+async function packagedCli(t: TestContext, live: boolean): Promise<PackagedCli> {
   const temporary = await mkdtemp(join(tmpdir(), "codex-packaged-cli-"));
   t.after(() => rm(temporary, { recursive: true, force: true }));
   const agent = join(temporary, "agent");
@@ -98,14 +102,14 @@ export async function verifyPackagedCli(
   const piManifest = parseJsonRecord(await readFile(join(piRoot, "package.json"), "utf8"));
   const piVersion = piManifest["version"];
   assert.ok(typeof piVersion === "string");
-  if (options.live) {
+  if (live) {
     assert.equal(
       piVersion,
       manifest.devDependencies["@earendil-works/pi-coding-agent"],
       "Live validation requires the Pi version pinned as the development dependency.",
     );
   }
-  const token = options.live
+  const token = live
     ? process.env["PI_CODEX_LIVE_API_KEY"]
     : `test.${Buffer.from(
         JSON.stringify({
@@ -119,6 +123,105 @@ export async function verifyPackagedCli(
       providers: { "openai-codex": { apiKey: "$PI_CODEX_LIVE_API_KEY" } },
     }),
   );
+  return { temporary, agent, packageRoot, cli, piVersion, packageVersion, token };
+}
+
+/**
+ * Start the packaged Pi CLI with an extension that loads before the package and sends a user
+ * message from its `session_start` handler, which then stays busy. The message's run starts
+ * before the package has set up the session, so it must wait for that setup: Pi's own Codex
+ * provider would declare `image_gen.imagegen` as a plain function, which Codex refuses.
+ */
+export async function verifyPackagedStartupPrompt(
+  t: TestContext,
+  options: { live: boolean; modelId: string },
+): Promise<void> {
+  const { temporary, agent, packageRoot, cli, piVersion, packageVersion, token } =
+    await packagedCli(t, options.live);
+  await writeFile(
+    join(agent, "settings.json"),
+    JSON.stringify({
+      retry: { enabled: false, provider: { timeoutMs: 60_000, maxRetries: 0 } },
+      compaction: { enabled: false },
+      // The offline backend has no WebSocket endpoint.
+      ...(options.live ? {} : { transport: "sse" }),
+    }),
+  );
+  // Image generation stays on, as by default, so its dotted name would reach Codex.
+  await writeFile(
+    join(agent, "openai-codex-compat.json"),
+    JSON.stringify({ speed: "standard", imageGeneration: true, webRun: false }),
+  );
+  await writeFile(join(agent, "SYSTEM.md"), "Reply with the single word ok. Do not call tools.");
+  const client = new RpcClient({
+    cliPath: cli,
+    cwd: temporary,
+    provider: "openai-codex",
+    model: options.modelId,
+    env: {
+      HOME: temporary,
+      PI_CODING_AGENT_DIR: agent,
+      PI_OFFLINE: "1",
+      PI_CODEX_LIVE_API_KEY: token,
+      PI_CODEX_CLI_MOCK: options.live ? "0" : "1",
+    },
+    args: [
+      "--offline",
+      "--no-extensions",
+      "--no-skills",
+      "--no-prompt-templates",
+      "--no-context-files",
+      "--thinking",
+      "low",
+      "--session",
+      join(temporary, "session.jsonl"),
+      "-e",
+      startupFixture,
+      "-e",
+      packageRoot,
+    ],
+  });
+  const errors = errorLog(t);
+  t.after(async () => client.stop());
+  client.onEvent(errors.rpcEvent);
+  const settled = new Promise<void>((resolve) => {
+    client.onEvent((event: { type: string }) => {
+      if (event.type === "agent_settled") resolve();
+    });
+  });
+  await client.start();
+  await settled;
+
+  const messages = (await client.getMessages()).filter((message) => message.role !== "system");
+  assert.deepEqual(
+    messages.map((message) => message.role),
+    ["user", "assistant"],
+  );
+  const assistant = messages.at(-1);
+  assert.ok(assistant?.role === "assistant");
+  assert.equal(assistant.model, options.modelId);
+  assert.equal(
+    assistant.stopReason,
+    "stop",
+    assistant.errorMessage !== undefined ? describeFailure(assistant) : undefined,
+  );
+  assert.doesNotMatch(client.getStderr(), /Failed to load extension|not a function/);
+  t.diagnostic(
+    `Pi ${piVersion} packaged ${packageVersion}: startup prompt on ${options.modelId} passed.`,
+  );
+}
+
+export async function verifyPackagedCli(
+  t: TestContext,
+  options: {
+    live: boolean;
+    lite: boolean;
+    modelId: string;
+    replay?: "function" | "foreign" | "model";
+  },
+): Promise<void> {
+  const { temporary, agent, packageRoot, cli, piVersion, packageVersion, token } =
+    await packagedCli(t, options.live);
   await writeFile(
     join(agent, "settings.json"),
     JSON.stringify({

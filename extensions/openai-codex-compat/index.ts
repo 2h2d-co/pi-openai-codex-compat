@@ -13,6 +13,7 @@ import registerOutputLimitContinuation, {
 } from "./output-limit-continuation.ts";
 import registerRemoteCompaction, { remoteCompactionApi } from "./remote-compaction.ts";
 import registerCodexRequestOptions from "./request-options.ts";
+import createSessionSetupGate from "./session-setup-gate.ts";
 import registerCodexSettings, { loadSessionConfig } from "./settings-pane.ts";
 import registerCodexThreadLineage, { codexThreadLineageApi } from "./codex-thread-lineage.ts";
 import registerCodexTools, { syncCodexTools } from "./tools.ts";
@@ -26,6 +27,8 @@ export {
 
 export default function registerOpenAICodexCompat(pi: ExtensionAPI): void {
   requirePiRuntime(piAi, piCodingAgent, pi);
+  // Registered first, so compaction handlers run after its wait.
+  const setupGate = createSessionSetupGate(pi);
   const catalog = new CodexModelCatalog();
   let activeConfig: CodexCompatConfig | undefined;
   let sessionContext: Parameters<typeof loadSessionConfig>[0] | undefined;
@@ -81,4 +84,6 @@ export default function registerOpenAICodexCompat(pi: ExtensionAPI): void {
       syncCodexTools(modelPolicy, ctx.model, config, commandTools);
     },
   });
+  // Registered last, after every other session_start handler.
+  setupGate.openOnSessionStart();
 }
