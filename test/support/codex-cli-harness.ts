@@ -188,7 +188,6 @@ export async function verifyPackagedCli(
       HOME: temporary,
       PI_CODING_AGENT_DIR: agent,
       PI_OFFLINE: "1",
-      PI_TELEMETRY: "0",
       PI_CODEX_LIVE_API_KEY: token,
       PI_CODEX_CLI_MOCK: options.live ? "0" : "1",
       PI_CODEX_CLI_REPLAY: options.replay ?? "",

@@ -48,7 +48,6 @@ for (const { mode, live, outputPad } of [
           outputPad,
           quietStartup: true,
           defaultProjectTrust: "never",
-          enableInstallTelemetry: false,
           retry: { enabled: false, provider: { timeoutMs: 60_000, maxRetries: 0 } },
         }),
       );
