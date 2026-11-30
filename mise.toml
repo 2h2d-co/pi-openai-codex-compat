@@ -11,7 +11,7 @@ hk = { version = "2.13.0", workflow = "release.yml", postinstall = "hk install -
 betterleaks = "1.10.1"
 cocogitto = "7.0.0"
 jactionlint = "2.6.0"
-zizmor = "1.32.0"
+zizmor = "1.33.1"
 
 [shell_alias]
 "pi:local" = "{{config_root}}/node_modules/.bin/pi --no-extensions -e {{config_root}}"
