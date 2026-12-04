@@ -60,16 +60,14 @@ function defaultHost(): CommandShellResolutionHost {
       if (process.platform === "win32") return undefined;
       try {
         return userInfo().shell || undefined;
-      } catch (error) {
-        void error;
+      } catch (_error) {
         return undefined;
       }
     },
     fileExists: (path) => {
       try {
         return statSync(path).isFile();
-      } catch (error) {
-        void error;
+      } catch (_error) {
         return false;
       }
     },
@@ -78,8 +76,7 @@ function defaultHost(): CommandShellResolutionHost {
         if (!statSync(path).isFile()) return false;
         accessSync(path, process.platform === "win32" ? constants.F_OK : constants.X_OK);
         return true;
-      } catch (error) {
-        void error;
+      } catch (_error) {
         return false;
       }
     },

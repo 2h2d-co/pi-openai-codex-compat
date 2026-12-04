@@ -130,9 +130,8 @@ function untilAborted(promise: Promise<void>, signal: AbortSignal | undefined): 
       resolve();
     };
     signal.addEventListener("abort", done, { once: true });
-    promise.then(done, (error: unknown) => {
+    promise.then(done, (_error: unknown) => {
       // `refresh` records its own failures and never rejects.
-      void error;
       done();
     });
   });
@@ -223,9 +222,8 @@ export class CodexModelCatalog implements CodexServiceTierCatalog {
   }
 
   private refreshInBackground(account: CodexCatalogAccount): void {
-    this.refresh(account).catch((error: unknown) => {
+    this.refresh(account).catch((_error: unknown) => {
       // `refresh` records its own failures and never rejects.
-      void error;
     });
   }
 
@@ -282,9 +280,8 @@ export class CodexModelCatalog implements CodexServiceTierCatalog {
     try {
       const value: unknown = JSON.parse(readFileSync(file, "utf8"));
       return isObject(value) && isObject(value["accounts"]) ? { ...value["accounts"] } : {};
-    } catch (error) {
+    } catch (_error) {
       // A missing or unreadable file only means no catalog was kept.
-      void error;
       return {};
     }
   }
@@ -312,9 +309,8 @@ export class CodexModelCatalog implements CodexServiceTierCatalog {
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(temporary, `${JSON.stringify({ accounts }, null, 2)}\n`, { mode: 0o600 });
       renameSync(temporary, file);
-    } catch (error) {
+    } catch (_error) {
       // The in-memory catalog still serves this process when the file cannot be written.
-      void error;
       rmSync(temporary, { force: true });
     }
   }
@@ -337,9 +333,8 @@ export async function loadSelectedModelCatalog(
     if (!authentication.ok || !authentication.apiKey) return;
     const accountId = extractAccountId(authentication.apiKey);
     await catalog.load({ accountId, apiKey: authentication.apiKey, baseUrl: model.baseUrl });
-  } catch (error) {
+  } catch (_error) {
     // Without a login or a readable token there is no account catalog to load yet.
-    void error;
   }
 }
 
@@ -348,8 +343,7 @@ export function startSelectedModelCatalogLoad(
   catalog: CodexServiceTierCatalog,
   ctx: Parameters<typeof loadSelectedModelCatalog>[1],
 ): void {
-  loadSelectedModelCatalog(catalog, ctx).catch((error: unknown) => {
+  loadSelectedModelCatalog(catalog, ctx).catch((_error: unknown) => {
     // `loadSelectedModelCatalog` never rejects.
-    void error;
   });
 }

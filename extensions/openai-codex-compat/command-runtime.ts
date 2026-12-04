@@ -339,9 +339,7 @@ async function settleTerminatedProcess(commandProcess: CommandProcess): Promise<
   await Promise.race([
     commandProcess.exited.then(
       () => undefined,
-      (error: unknown) => {
-        void error;
-      },
+      (_error: unknown) => {},
     ),
     new Promise<void>((resolveWait) => setTimeout(resolveWait, 1_000)),
   ]);
@@ -529,8 +527,7 @@ export class UnifiedExecManager {
     }
     void commandProcess.exited.then(
       () => recentOutput.finish(),
-      (error: unknown) => {
-        void error;
+      (_error: unknown) => {
         recentOutput.finish();
       },
     );
@@ -688,15 +685,12 @@ export class UnifiedExecManager {
       }
     };
 
-    const interaction = record.interaction.then(execute, (error: unknown) => {
-      void error;
+    const interaction = record.interaction.then(execute, (_error: unknown) => {
       return execute();
     });
     record.interaction = interaction.then(
       () => undefined,
-      (error: unknown) => {
-        void error;
-      },
+      (_error: unknown) => {},
     );
     return interaction;
   }

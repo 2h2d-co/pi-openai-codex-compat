@@ -142,8 +142,7 @@ function isPatchDocument(body: string): boolean {
   try {
     parsePatchDocument(body);
     return true;
-  } catch (error) {
-    void error;
+  } catch (_error) {
     return false;
   }
 }

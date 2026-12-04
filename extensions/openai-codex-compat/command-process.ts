@@ -92,13 +92,11 @@ function signalProcess(pid: number, signal: NodeJS.Signals): void {
     } else {
       process.kill(pid, signal);
     }
-  } catch (groupError) {
+  } catch (_groupError) {
     try {
       process.kill(pid, signal);
-    } catch (processError) {
+    } catch (_processError) {
       // The process already exited.
-      void groupError;
-      void processError;
     }
   }
 }
@@ -117,8 +115,7 @@ export function terminateProcessTree(pid: number): void {
         detached: true,
         windowsHide: true,
       }).unref();
-    } catch (error) {
-      void error;
+    } catch (_error) {
       signalProcess(pid, "SIGKILL");
     }
     return;
@@ -133,9 +130,7 @@ async function waitForExitOrGrace(
   await Promise.race([
     exited.then(
       () => undefined,
-      (error: unknown) => {
-        void error;
-      },
+      (_error: unknown) => {},
     ),
     new Promise<void>((resolveWait) => setTimeout(resolveWait, graceMs)),
   ]);
