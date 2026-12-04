@@ -51,7 +51,7 @@
     "@2h2d/oxlint-config": "0.1.7",
     "@2h2d/ts-config": "0.0.1",
     "@earendil-works/pi-ai": "1.7.0",
-    "@earendil-works/pi-coding-agent": "1.7.0",
+    "@earendil-works/pi-coding-agent": "1.8.0",
     "@earendil-works/pi-tui": "1.7.0",
     "@types/node": "22.20.7",
     "oxfmt": "0.80.0",
