@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import test, { type TestContext } from "node:test";
+import test, { after, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { InMemoryCredentialStore, type AssistantMessage } from "@earendil-works/pi-ai";
 import {
@@ -20,12 +20,15 @@ import {
   isObject,
   requireJsonRecord,
   requireJsonRecords,
+  responseUsage,
   type JsonRecord,
 } from "../extensions/openai-codex-compat/codex-protocol.ts";
 import { CodexTransport } from "../extensions/openai-codex-compat/codex-transport.ts";
 import { CONFIG_FILE, type CodexCompatConfig } from "../extensions/openai-codex-compat/config.ts";
 import { isString } from "../extensions/openai-codex-compat/value-contracts.ts";
 import { describeFailure, errorLog } from "./support/error-log.ts";
+import { recordSessionAtEnd } from "./support/codex-usage.ts";
+import { UsageLedger } from "./support/usage-log.ts";
 
 // Live tests of the OpenAI API route: `openai` models with an OpenAI API key.
 const LIVE_TEST_ENABLED = process.env["PI_PLATFORM_LIVE_TEST"] === "1";
@@ -35,6 +38,94 @@ const API = "openai-responses";
 const MODELS = ["gpt-6.2-sol", "gpt-6.2-astra"] as const;
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const extensionPath = resolve(rootDir, "extensions/index.ts");
+
+/** Tokens and cost of every live test, reported per test and for the whole run. */
+const liveUsage = new UsageLedger();
+after((context) => {
+  liveUsage.report(context);
+});
+
+/**
+ * Add a request the test sent through the transport directly, outside any session, from the
+ * usage of its terminal response event.
+ */
+function recordTransportResponse(
+  t: TestContext,
+  model: Parameters<typeof responseUsage>[0],
+  events: JsonRecord[],
+): void {
+  const terminal = events.findLast((event) => {
+    const type = event["type"];
+    return (
+      isString(type) &&
+      ["response.completed", "response.incomplete", "response.failed"].includes(type)
+    );
+  });
+  const response = terminal?.["response"];
+  if (!isObject(response)) return;
+  const usage = responseUsage(model, response["usage"], undefined, Date.now());
+  if (usage) liveUsage.recordRequest(t, `${model.provider}/${model.id}`, usage);
+}
+
+const toolApiObserved = new WeakSet<TestContext>();
+
+/**
+ * Count the billed OpenAI API requests that the package's `image_gen.imagegen` and `web.run`
+ * tools send with `fetch` outside the session. A `web.run` search is priced from its reported
+ * usage like a response of the session's model. Pi's catalog has no price for the image model, so
+ * an image request's tokens are reported but left out of the run cost.
+ */
+function observeToolApiUsage(t: TestContext, modelRuntime: ModelRuntime): void {
+  if (toolApiObserved.has(t)) return;
+  toolApiObserved.add(t);
+  const originalFetch = globalThis.fetch;
+  const pending: Promise<void>[] = [];
+  const observe = async (path: string, init: RequestInit | undefined, response: Response) => {
+    // A rejected request is not billed.
+    if (!response.ok) return;
+    const body: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+    const modelId = isObject(body) && isString(body["model"]) ? body["model"] : "unknown";
+    const value: unknown = await response.json();
+    const usage = isObject(value) ? value["usage"] : undefined;
+    const key = `${PROVIDER}/${modelId}`;
+    if (!isObject(usage)) {
+      t.diagnostic(
+        `Usage outside the session: ${key} ${path} reported no usage, so it is not counted.`,
+      );
+      return;
+    }
+    const model = modelRuntime.getModel(PROVIDER, modelId);
+    const priced = model ? responseUsage(model, usage, undefined, Date.now()) : undefined;
+    if (priced) {
+      liveUsage.recordRequest(t, key, priced);
+      return;
+    }
+    const tokens = (name: string) =>
+      (typeof usage[name] === "number" ? usage[name] : 0).toLocaleString("en-US");
+    t.diagnostic(
+      `Unpriced usage outside the session: ${key}: 1 requests, ${tokens("input_tokens")} input and ` +
+        `${tokens("output_tokens")} output tokens. Pi's catalog has no price for it, so the run cost leaves it out.`,
+    );
+  };
+  globalThis.fetch = async (input, init) => {
+    const response = await originalFetch(input, init);
+    const url = input instanceof Request ? input.url : String(input);
+    const path = new URL(url).pathname;
+    if (/\/(images\/generations|images\/edits|alpha\/search)$/.test(path)) {
+      pending.push(
+        observe(path, init, response.clone()).catch((error: unknown) => {
+          const kind = error instanceof Error ? error.name : "unknown error";
+          t.diagnostic(`Usage outside the session: the ${path} usage could not be read (${kind}).`);
+        }),
+      );
+    }
+    return response;
+  };
+  t.after(async () => {
+    globalThis.fetch = originalFetch;
+    await Promise.all(pending);
+  });
+}
 
 function liveApiKey(): string {
   const apiKey = process.env["PI_PLATFORM_LIVE_API_KEY"];
@@ -134,6 +225,7 @@ async function createLiveHost(
   });
   const model = modelRuntime.getModel(PROVIDER, modelId);
   assert.ok(model, `Pi does not provide ${PROVIDER}/${modelId}`);
+  observeToolApiUsage(t, modelRuntime);
   const settingsManager = SettingsManager.inMemory({
     defaultThinkingLevel: "medium",
     retry: { enabled: false, provider: { timeoutMs: 90_000, maxRetries: 0 } },
@@ -164,12 +256,15 @@ async function createLiveHost(
   await resourceLoader.reload();
   assert.deepEqual(resourceLoader.getExtensions().errors, []);
   const customTools = options.customTools ?? [];
+  // The session is in memory, so its usage is read before the test ends, also when it fails.
+  const sessionManager = options.sessionManager ?? SessionManager.inMemory(cwd);
+  recordSessionAtEnd(liveUsage, t, sessionManager);
   const result = await createAgentSession({
     cwd,
     agentDir,
     modelRuntime,
     settingsManager,
-    sessionManager: options.sessionManager ?? SessionManager.inMemory(cwd),
+    sessionManager,
     resourceLoader,
     model,
     thinkingLevel: "medium",
@@ -192,16 +287,7 @@ async function createLiveHost(
     },
     onError: (error) => errors.extensionError(error.event, error.error),
   });
-  t.after(() => {
-    // Measured model spend of the session, for the release report. Image generation is billed
-    // separately by the Images API.
-    const cost = assistantMessages(result.session).reduce(
-      (total, message) => total + message.usage.cost.total,
-      0,
-    );
-    t.diagnostic(`${modelId} session model cost: $${cost.toFixed(4)}`);
-    result.session.dispose();
-  });
+  t.after(() => result.session.dispose());
   return result.session;
 }
 
@@ -601,6 +687,7 @@ test(
     )) {
       first.push(event);
     }
+    recordTransportResponse(t, model, first);
     const response = requireJsonRecord(
       first.find((event) => event["type"] === "response.completed")?.["response"],
     );
@@ -625,6 +712,7 @@ test(
     )) {
       second.push(event);
     }
+    recordTransportResponse(t, model, second);
     assert.equal(second.at(-1)?.["type"], "response.completed");
     assert.equal(traffic.connections.length, 2);
   },

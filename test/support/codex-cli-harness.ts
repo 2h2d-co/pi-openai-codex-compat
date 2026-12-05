@@ -15,7 +15,9 @@ import {
   requireJsonRecords,
 } from "../../extensions/openai-codex-compat/codex-protocol.ts";
 import { describeFailure, errorLog } from "./error-log.ts";
+import { recordCodexSessionFile } from "./codex-usage.ts";
 import { packageArchive } from "./package-archive.ts";
+import type { UsageLedger } from "./usage-log.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const fixture = join(root, "test/support/codex-cli-extension.ts");
@@ -69,6 +71,11 @@ type PackagedCli = {
   token: string;
   /** Stop this Pi client before the temporary directory is removed. */
   track: (client: RpcClient) => RpcClient;
+  /**
+   * Read this session file's usage before the temporary directory is removed. Entries whose IDs
+   * are in `seeded` were written before Pi started.
+   */
+  trackSession: (file: string, seeded?: ReadonlySet<string>) => void;
 };
 
 /** Extract the package archive with its production dependencies and select the Pi CLI. */
@@ -79,18 +86,29 @@ async function packagedCli(
   t: TestContext,
   live: boolean,
   provider: PackagedProvider = "openai-codex",
+  usage?: UsageLedger,
 ): Promise<PackagedCli> {
   const temporary = await mkdtemp(join(tmpdir(), "codex-packaged-cli-"));
   // A running Pi still writes into the directory and keeps the test process alive, so every
-  // client stops before the directory is removed, also when the test fails.
+  // client stops before the directory is removed, also when the test fails. Usage is then read
+  // from each finished session before the directory goes away.
   const clients: RpcClient[] = [];
+  const sessions: { file: string; seeded?: ReadonlySet<string> }[] = [];
   t.after(async () => {
     for (const client of clients) await client.stop();
+    if (usage) {
+      for (const { file, seeded } of sessions) {
+        await recordCodexSessionFile(usage, t, file, seeded);
+      }
+    }
     await rm(temporary, { recursive: true, force: true });
   });
   const track = (client: RpcClient): RpcClient => {
     clients.push(client);
     return client;
+  };
+  const trackSession = (file: string, seeded?: ReadonlySet<string>): void => {
+    sessions.push(seeded ? { file, seeded } : { file });
   };
   const agent = join(temporary, "agent");
   await mkdir(agent);
@@ -157,6 +175,7 @@ async function packagedCli(
     packageVersion,
     token,
     track,
+    trackSession,
   };
 }
 
@@ -168,10 +187,21 @@ async function packagedCli(
  */
 export async function verifyPackagedStartupPrompt(
   t: TestContext,
-  options: { live: boolean; modelId: string },
+  options: { live: boolean; modelId: string; usage?: UsageLedger },
 ): Promise<void> {
-  const { temporary, agent, packageRoot, cli, piVersion, packageVersion, token, track } =
-    await packagedCli(t, options.live);
+  const {
+    temporary,
+    agent,
+    packageRoot,
+    cli,
+    piVersion,
+    packageVersion,
+    token,
+    track,
+    trackSession,
+  } = await packagedCli(t, options.live, "openai-codex", options.usage);
+  const sessionFile = join(temporary, "session.jsonl");
+  trackSession(sessionFile);
   await writeFile(
     join(agent, "settings.json"),
     JSON.stringify({
@@ -209,7 +239,7 @@ export async function verifyPackagedStartupPrompt(
         "--thinking",
         "low",
         "--session",
-        join(temporary, "session.jsonl"),
+        sessionFile,
         "-e",
         startupFixture,
         "-e",
@@ -263,12 +293,24 @@ export async function verifyPackagedCli(
     modelId: string;
     replay?: "function" | "foreign" | "model";
     provider?: PackagedProvider;
+    /** Receives the usage of the test's Pi session. */
+    usage?: UsageLedger;
   },
 ): Promise<void> {
   const provider = options.provider ?? "openai-codex";
   const api = provider === "openai" ? "openai-responses" : "openai-codex-responses";
-  const { temporary, tokenEnv, agent, packageRoot, cli, piVersion, packageVersion, token, track } =
-    await packagedCli(t, options.live, provider);
+  const {
+    temporary,
+    tokenEnv,
+    agent,
+    packageRoot,
+    cli,
+    piVersion,
+    packageVersion,
+    token,
+    track,
+    trackSession,
+  } = await packagedCli(t, options.live, provider, options.usage);
   await writeFile(
     join(agent, "settings.json"),
     JSON.stringify({
@@ -296,6 +338,7 @@ export async function verifyPackagedCli(
   await writeCompatConfig();
   await writeFile(join(agent, "SYSTEM.md"), instruction("FIRST"));
   let sessionFile = join(temporary, "session.jsonl");
+  let seeded: ReadonlySet<string> | undefined;
   if (options.replay) {
     const manager = SessionManager.create(temporary, join(temporary, "sessions"));
     const id = `call_replay|${options.replay === "function" ? "fc" : "ctc"}_replay`;
@@ -328,7 +371,10 @@ export async function verifyPackagedCli(
     const saved = manager.getSessionFile();
     assert.ok(saved);
     sessionFile = saved;
+    // The synthetic history is no request of this test.
+    seeded = new Set(manager.getEntries().map((entry) => entry.id));
   }
+  trackSession(sessionFile, seeded);
   const clientOptions = {
     cliPath: cli,
     cwd: temporary,

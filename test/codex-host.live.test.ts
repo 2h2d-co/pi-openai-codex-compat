@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import test, { type TestContext } from "node:test";
+import test, { after, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   InMemoryCredentialStore,
@@ -29,6 +29,8 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { isString, requireString } from "../extensions/openai-codex-compat/value-contracts.ts";
 import { describeFailure, errorLog } from "./support/error-log.ts";
+import { recordSessionAtEnd } from "./support/codex-usage.ts";
+import { UsageLedger } from "./support/usage-log.ts";
 import { Type } from "typebox";
 import { CONFIG_FILE, type Speed } from "../extensions/openai-codex-compat/config.ts";
 import { CodexModelCatalog } from "../extensions/openai-codex-compat/codex-model-catalog.ts";
@@ -50,6 +52,12 @@ const LIVE_TEST_TIMEOUT_MS = 4 * 60 * 1_000;
 const CODEX_PROVIDER = "openai-codex";
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const extensionPath = resolve(rootDir, "extensions/index.ts");
+
+/** Tokens and cost of every live test, reported per test and for the whole run. */
+const liveUsage = new UsageLedger();
+after((context) => {
+  liveUsage.report(context);
+});
 
 type HistoryMode = "text" | "tool" | "read";
 
@@ -392,12 +400,15 @@ async function createLivePiHost(
   await resourceLoader.reload();
   assert.deepEqual(resourceLoader.getExtensions().errors, []);
 
+  // The session is in memory, so its usage is read before the test ends, also when it fails.
+  const sessionManager = options.sessionManager ?? SessionManager.inMemory(cwd);
+  recordSessionAtEnd(liveUsage, t, sessionManager);
   const result = await createAgentSession({
     cwd,
     agentDir,
     modelRuntime,
     settingsManager,
-    sessionManager: options.sessionManager ?? SessionManager.inMemory(cwd),
+    sessionManager,
     resourceLoader,
     model,
     thinkingLevel: "medium",

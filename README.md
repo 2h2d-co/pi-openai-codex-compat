@@ -840,6 +840,15 @@ a hosted `web_search` added after a client tool call. The packaged CLI runs the 
 lifecycle on both models through the OpenAI API too.
 Test credentials stay in memory and child-process environments. Test sessions
 and configuration are isolated from the user's agent directory.
+Every live test reports its measured usage as a test diagnostic, also when it fails: requests and
+input, cache-write, cache-read, and output tokens per provider and model, with the cost Pi records
+for them. That covers every response, compaction summary, and usage entry in the test's Pi
+session, the WebSocket prewarms recorded on its responses, the requests the OpenAI API tests send
+through the transport directly, and `web.run` searches that report usage. Image generation is
+reported in tokens only, because Pi's catalog has no price for the image model. Each live test
+file ends with totals per model and the cost per provider. Pi prices the requests at its catalog
+rates, with the speed's multiplier. Pi's `openai-codex` provider with a ChatGPT login is not
+billed per token, so its figure is what the same requests would cost at API prices.
 
 The packaged-CLI test selects its archive and executable as follows:
 

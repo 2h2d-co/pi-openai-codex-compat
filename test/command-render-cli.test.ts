@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
@@ -12,10 +12,27 @@ import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { spawn } from "node-pty";
 import { linkProductionDependencies } from "./support/codex-cli-harness.ts";
 import { errorLog } from "./support/error-log.ts";
+import { recordCodexUsage } from "./support/codex-usage.ts";
 import { packageArchive } from "./support/package-archive.ts";
+import { UsageLedger } from "./support/usage-log.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const errorMessage = "Codex error: Our servers are currently overloaded. Please try again later.";
+
+/** Tokens and cost of the live case, reported per test and for the whole run. */
+const liveUsage = new UsageLedger();
+after((context) => {
+  liveUsage.report(context);
+});
+
+/** The messages the live case's guard extension saved from Pi's `message_end` events. */
+async function savedResponses(file: string): Promise<unknown[]> {
+  const saved = existsSync(file) ? await readFile(file, "utf8") : "";
+  return saved
+    .split("\n")
+    .filter(Boolean)
+    .map((line): unknown => JSON.parse(line));
+}
 
 for (const { mode, live, outputPad } of [
   { mode: "regular", live: false, outputPad: 1 },
@@ -158,6 +175,16 @@ export default function (pi) {
       t.after(async () => {
         if (!exited) terminal.kill();
         for (let attempt = 0; attempt < 100 && !exited; attempt++) await setTimeout(10);
+        // The live case runs with --no-session, so its usage comes from the responses the guard
+        // saved. It is read before the directory is removed, also when the test fails.
+        if (live) {
+          const messages = await savedResponses(responses);
+          await recordCodexUsage(
+            liveUsage,
+            t,
+            messages.map((message) => ({ type: "message", message })),
+          );
+        }
         await rm(temporary, { recursive: true, force: true });
       });
       for (let attempt = 0; attempt < 3_000 && !output.includes(errorMessage) && !exited; attempt++)
@@ -165,8 +192,7 @@ export default function (pi) {
       if (live) {
         // The TUI shows notices and errors only on screen. Report failed responses from the guard.
         const errors = errorLog(t);
-        const saved = existsSync(responses) ? await readFile(responses, "utf8") : "";
-        for (const line of saved.split("\n").filter(Boolean)) errors.response(JSON.parse(line));
+        for (const message of await savedResponses(responses)) errors.response(message);
       }
       assert.ok(output.includes(errorMessage), "Pi should render the interrupted tool call");
       if (live) {
