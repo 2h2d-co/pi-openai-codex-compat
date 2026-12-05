@@ -189,6 +189,8 @@ export async function acquireWebSocket(
   accountId: string,
   signal: AbortSignal | undefined,
   timeoutMs: number,
+  /** Whether the request may use the session's open connection. */
+  acceptsConnection: (entry: CachedWebSocket) => boolean = () => true,
 ): Promise<{
   socket: WebSocketLike;
   entry?: CachedWebSocket;
@@ -199,7 +201,7 @@ export async function acquireWebSocket(
   if (sessionId) {
     let accountEntries = websocketSessions.get(sessionId);
     const cached = accountEntries?.get(accountId);
-    if (cached && !cached.busy && socketReusable(cached.socket)) {
+    if (cached && !cached.busy && socketReusable(cached.socket) && acceptsConnection(cached)) {
       cached.busy = true;
       return {
         socket: cached.socket,

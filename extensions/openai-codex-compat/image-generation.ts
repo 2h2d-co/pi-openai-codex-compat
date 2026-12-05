@@ -30,7 +30,7 @@ import {
   renderImageGenerationResult,
   type ImageGenerationDetails,
 } from "./image-generation-render.ts";
-import { isCodexModel } from "./request-options.ts";
+import { compatRoute, routeLabel } from "./compat-route.ts";
 import type {
   CodexToolExecutionContext,
   ToolDefinitionWithContext,
@@ -223,14 +223,14 @@ async function imageRequest(
   };
 }
 
-function normalizedBase64(value: string): string {
+function normalizedBase64(value: string, service: string): string {
   const normalized = value.replace(/\s+/g, "");
   if (
     normalized.length === 0 ||
     normalized.length % 4 !== 0 ||
     !/^[A-Za-z0-9+/]*={0,2}$/.test(normalized)
   ) {
-    throw new Error("OpenAI Codex returned invalid generated-image data.");
+    throw new Error(`${service} returned invalid generated-image data.`);
   }
   return normalized;
 }
@@ -298,9 +298,13 @@ export default function registerImageGeneration(
     },
     async execute(toolCallId, params, signal, onUpdate, ctx) {
       const model = ctx.model;
-      if (!isCodexModel(model)) {
-        throw new Error("image_gen.imagegen is available only with an OpenAI Codex model.");
+      const route = compatRoute(model, ctx.modelRegistry);
+      if (!model || !route) {
+        throw new Error(
+          "image_gen.imagegen is available only with an OpenAI Codex model or an OpenAI API model that Codex also serves.",
+        );
       }
+      const service = routeLabel(route);
       onUpdate?.({
         content: [{ type: "text", text: "Generating image…" }],
         details: {
@@ -318,20 +322,18 @@ export default function registerImageGeneration(
       const request = await imageRequest(params, history);
       const authentication = await codexToolAuthentication(ctx, model);
       const callId = toolCallId.split("|")[0] || toolCallId;
-      const requestOptions: CodexJsonRequestOptions = {
-        ...authentication,
-        extraHeaders: { "x-codex-image-turn-id": callId },
-      };
+      const requestOptions: CodexJsonRequestOptions = { ...authentication };
+      if (route === "codex") requestOptions.extraHeaders = { "x-codex-image-turn-id": callId };
       if (signal) requestOptions.signal = signal;
       const response = await requestJson(model, request.endpoint, request.body, requestOptions);
       if (!isObject(response) || !Array.isArray(response["data"])) {
-        throw new Error("OpenAI Codex returned an invalid image-generation response.");
+        throw new Error(`${service} returned an invalid image-generation response.`);
       }
       const first = response["data"].find(isObject);
       if (!first || !isString(first["b64_json"])) {
-        throw new Error("OpenAI Codex image generation returned no image data.");
+        throw new Error(`${service} image generation returned no image data.`);
       }
-      const imageBase64 = normalizedBase64(first["b64_json"]);
+      const imageBase64 = normalizedBase64(first["b64_json"], service);
       let savedPath: string | undefined;
       let saveError: string | undefined;
       try {

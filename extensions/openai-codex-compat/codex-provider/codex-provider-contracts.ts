@@ -46,6 +46,7 @@ export type RuntimeScope = {
 
 export type RequestTemplate = {
   modelId: string;
+  provider: string;
   payload: JsonRecord;
   grammarToolInputProperties: GrammarToolInputProperties;
   requestOptions: OpenAICodexResponsesOptions;

@@ -22,7 +22,7 @@ export async function codexToolAuthentication(
 ): Promise<CodexToolAuthentication> {
   const authentication = await ctx.modelRegistry.getApiKeyAndHeaders(model);
   if (!authentication.ok) throw new Error(authentication.error);
-  if (!authentication.apiKey) throw new Error("OpenAI Codex authentication is unavailable.");
+  if (!authentication.apiKey) throw new Error("OpenAI authentication is unavailable.");
   const result: CodexToolAuthentication = {
     apiKey: authentication.apiKey,
   };

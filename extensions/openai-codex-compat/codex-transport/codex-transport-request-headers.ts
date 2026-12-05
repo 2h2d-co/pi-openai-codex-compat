@@ -9,11 +9,14 @@ import {
   CODEX_WINDOW_ID_HEADER,
 } from "../codex-metadata.ts";
 import { isObject, type JsonRecord } from "../codex-protocol.ts";
+import { apiKeyIdentity, isOpenAIApiKey, requestRoute } from "../compat-route.ts";
 import { applyResponsesLiteHeaders } from "../responses-lite.ts";
 import type { CacheIdentitySnapshot } from "./codex-transport-contracts.ts";
 import type { CodexTurnState } from "./codex-transport-turn-state.ts";
 
 export const DEFAULT_CODEX_BASE_URL = "https://chatgpt.com/backend-api";
+
+export const DEFAULT_PLATFORM_BASE_URL = "https://api.openai.com/v1";
 
 export const OPENAI_BETA_RESPONSES_WEBSOCKETS = "responses_websockets=2026-02-06";
 
@@ -163,6 +166,48 @@ export function validateCodexAuthentication(model: Model<Api>, apiKey: string | 
   return extractAccountId(apiKey);
 }
 
+/**
+ * The identity that keys a request's connections and diagnostics: the ChatGPT account id of a
+ * Codex login, or a fingerprint of an OpenAI API key.
+ */
+export function requestAccountId(model: Model<Api>, apiKey: string | undefined): string {
+  if (requestRoute(model) === "codex") return validateCodexAuthentication(model, apiKey);
+  if (!apiKey) throw new Error(`No API key for provider: ${model.provider}`);
+  if (!isOpenAIApiKey(apiKey)) throw new Error("The OpenAI API route requires an OpenAI API key.");
+  return apiKeyIdentity(apiKey);
+}
+
+function platformBaseUrl(baseUrl: string | undefined): string {
+  return (baseUrl?.trim() || DEFAULT_PLATFORM_BASE_URL).replace(/\/+$/, "");
+}
+
+/** The Responses endpoint of a request's route. */
+export function resolveResponsesUrl(model: Pick<Model<Api>, "baseUrl" | "provider">): string {
+  return requestRoute(model) === "codex"
+    ? resolveCodexUrl(model.baseUrl)
+    : `${platformBaseUrl(model.baseUrl)}/responses`;
+}
+
+/** Another endpoint of a request's route, such as `images/generations`. */
+export function resolveRouteApiUrl(
+  model: Pick<Model<Api>, "baseUrl" | "provider">,
+  path: string,
+): string {
+  return requestRoute(model) === "codex"
+    ? resolveCodexApiUrl(model.baseUrl, path)
+    : `${platformBaseUrl(model.baseUrl)}/${path.replace(/^\/+/, "")}`;
+}
+
+/** The Responses WebSocket endpoint of a request's route. */
+export function resolveResponsesWebSocketUrl(
+  model: Pick<Model<Api>, "baseUrl" | "provider">,
+): string {
+  const url = new URL(resolveResponsesUrl(model));
+  if (url.protocol === "https:") url.protocol = "wss:";
+  if (url.protocol === "http:") url.protocol = "ws:";
+  return url.toString();
+}
+
 export function resolveCodexUrl(baseUrl?: string): string {
   const raw = baseUrl?.trim() || DEFAULT_CODEX_BASE_URL;
   const normalized = raw.replace(/\/+$/, "");
@@ -175,13 +220,6 @@ export function resolveCodexApiUrl(baseUrl: string | undefined, path: string): s
   const normalizedPath = path.replace(/^\/+/, "");
   const responsesUrl = resolveCodexUrl(baseUrl);
   return `${responsesUrl.slice(0, -"/responses".length)}/${normalizedPath}`;
-}
-
-export function resolveCodexWebSocketUrl(baseUrl?: string): string {
-  const url = new URL(resolveCodexUrl(baseUrl));
-  if (url.protocol === "https:") url.protocol = "wss:";
-  if (url.protocol === "http:") url.protocol = "ws:";
-  return url.toString();
 }
 
 export function baseHeaders(
@@ -272,6 +310,75 @@ export function websocketHeaders(
   const threadId = headers.get("thread-id");
   if (threadId) headers.set("x-client-request-id", threadId);
   applyCodexRoutingHint(headers, body);
+  return headers;
+}
+
+/**
+ * The headers of an OpenAI API request: Pi's identity, the model's and caller's headers, the API
+ * key, and the session affinity headers Pi AI's `openai` adapter sends. None of the Codex
+ * account, thread, window, routing, or Responses Lite headers.
+ */
+function platformBaseHeaders(
+  modelHeaders: Record<string, string> | undefined,
+  additionalHeaders: ProviderHeaders | undefined,
+  token: string,
+  sessionId: string | undefined,
+): Headers {
+  const os = nodeOs();
+  const headers = new Headers({
+    "User-Agent": os ? `pi (${os.platform()} ${os.release()}; ${os.arch()})` : "pi (browser)",
+  });
+  if (sessionId) {
+    headers.set("session-id", sessionId);
+    headers.set("x-client-request-id", sessionId);
+  }
+  for (const [name, value] of Object.entries(modelHeaders ?? {})) {
+    headers.set(name, value);
+  }
+  for (const [name, value] of Object.entries(additionalHeaders ?? {})) {
+    if (value === null) headers.delete(name);
+    else headers.set(name, value);
+  }
+  headers.set("Authorization", `Bearer ${token}`);
+  return headers;
+}
+
+export function platformSseHeaders(
+  modelHeaders: Record<string, string> | undefined,
+  additionalHeaders: ProviderHeaders | undefined,
+  token: string,
+  sessionId: string | undefined,
+): Headers {
+  const headers = platformBaseHeaders(modelHeaders, additionalHeaders, token, sessionId);
+  headers.set("accept", "text/event-stream");
+  headers.set("content-type", "application/json");
+  return headers;
+}
+
+export function platformWebsocketHeaders(
+  modelHeaders: Record<string, string> | undefined,
+  additionalHeaders: ProviderHeaders | undefined,
+  token: string,
+  sessionId: string | undefined,
+): Headers {
+  const headers = platformBaseHeaders(modelHeaders, additionalHeaders, token, sessionId);
+  headers.delete("accept");
+  headers.delete("content-type");
+  return headers;
+}
+
+export function platformJsonHeaders(
+  modelHeaders: Record<string, string> | undefined,
+  additionalHeaders: ProviderHeaders | undefined,
+  extraHeaders: Record<string, string> | undefined,
+  token: string,
+): Headers {
+  const headers = platformBaseHeaders(modelHeaders, additionalHeaders, token, undefined);
+  for (const [name, value] of Object.entries(extraHeaders ?? {})) {
+    headers.set(name, value);
+  }
+  headers.set("accept", "application/json");
+  headers.set("content-type", "application/json");
   return headers;
 }
 

@@ -1,4 +1,5 @@
-import type { Usage } from "@earendil-works/pi-ai";
+import type { Api, Model, Usage } from "@earendil-works/pi-ai";
+import { requestRoute } from "./compat-route.ts";
 import type { CodexCompatConfig, Speed } from "./config.ts";
 
 // Ultrafast costs 6 times the Standard rate. GPT-6.2 models cost 3 times the Standard rate through
@@ -31,6 +32,38 @@ export function serviceTierAvailable(
   catalogTiers: ReadonlySet<string> | undefined,
 ): boolean {
   return catalogTiers === undefined ? tier === "priority" : catalogTiers.has(tier);
+}
+
+/**
+ * The models the OpenAI API serves at Ultrafast. Other models reject the tier with HTTP 400.
+ * See https://developers.openai.com/api/docs/guides/ultrafast-mode.
+ */
+const PLATFORM_ULTRAFAST_MODELS: ReadonlySet<string> = new Set([
+  "gpt-6.2-astra",
+  "gpt-6.2-sol",
+  "gpt-6-astra",
+  "gpt-6.1-sol",
+]);
+
+/**
+ * The speed tiers the OpenAI API offers a model. Fast covers every model the package supports
+ * there, and a response reports `default` when OpenAI served it at Standard instead.
+ */
+export function platformServiceTiers(modelId: string): ReadonlySet<string> {
+  return new Set(PLATFORM_ULTRAFAST_MODELS.has(modelId) ? ["priority", "ultrafast"] : ["priority"]);
+}
+
+/**
+ * The speed tiers a model offers on its route: the OpenAI API's tiers, or those the account's
+ * Codex model catalog lists, `undefined` while the catalog is unknown.
+ */
+export function routeServiceTiers(
+  model: Pick<Model<Api>, "id" | "provider">,
+  codexCatalogTiers: (modelId: string) => ReadonlySet<string> | undefined,
+): ReadonlySet<string> | undefined {
+  return requestRoute(model) === "platform"
+    ? platformServiceTiers(model.id)
+    : codexCatalogTiers(model.id);
 }
 
 /** The configured speed of a model: its `speedByModel` entry, or else the default speed. */
@@ -70,7 +103,9 @@ export function serviceTierCostMultiplier(
   switch (tier) {
     case "flex":
       return 0.5;
+    // The OpenAI API reports Fast requests as `fast`, Codex as `priority`.
     case "priority":
+    case "fast":
       return modelId === "gpt-5.5" ? 2.5 : 2;
     case "ultrafast":
       return modelId.startsWith("gpt-6.2-") && timestamp < GPT_6_2_ULTRAFAST_LIST_PRICE_FROM

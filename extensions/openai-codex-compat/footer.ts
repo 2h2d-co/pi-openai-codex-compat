@@ -10,15 +10,20 @@ import type { Component } from "@earendil-works/pi-tui";
 import type { CodexCompatConfig } from "./config.ts";
 import type { ConfigContext, ConfigResolver } from "./config-context.ts";
 import { selectedRegistryModel } from "./model-context.ts";
-import { isCodexModel } from "./request-options.ts";
-import { effectiveServiceTier } from "./service-tier.ts";
+import { compatRoute, type CompatRoute } from "./compat-route.ts";
+import { effectiveServiceTier, routeServiceTiers } from "./service-tier.ts";
 
-/** The service tiers the account's model catalog lists for a model, or `undefined` if unknown. */
-export type ServiceTierLookup = (modelId: string) => ReadonlySet<string> | undefined;
+/**
+ * The speed tiers a model offers: those the account's Codex model catalog lists, or the OpenAI
+ * API's tiers for the model. `undefined` while a Codex catalog is unknown.
+ */
+export type ServiceTierLookup = (
+  model: Pick<Model<Api>, "id" | "provider">,
+) => ReadonlySet<string> | undefined;
 
 /** The catalog the footer reads, and re-renders after, when a catalog loads. */
 export type FooterCatalog = {
-  currentServiceTiers: ServiceTierLookup;
+  currentServiceTiers: (modelId: string) => ReadonlySet<string> | undefined;
   subscribe: (listener: () => void) => () => void;
 };
 
@@ -69,10 +74,11 @@ export function footerModel(
   thinkingLevel: string,
   config: CodexCompatConfig,
   serviceTiers: ServiceTierLookup,
+  route: CompatRoute | undefined,
 ): Model<Api> | undefined {
-  if (!model || !isCodexModel(model)) return model;
+  if (!model || route === undefined) return model;
 
-  const settings = footerSettingLabels(config, model.id, serviceTiers(model.id));
+  const settings = footerSettingLabels(config, model.id, serviceTiers(model));
   if (settings.length === 0) return model;
 
   const reasoning = model.reasoning
@@ -267,6 +273,7 @@ class CachedFooterSession implements FooterSessionAdapter {
         this.ctx.thinkingLevel ?? "off",
         this.resolveConfig(this.ctx),
         this.serviceTiers,
+        compatRoute(model, this.ctx.modelRegistry),
       ),
       thinkingLevel: this.ctx.thinkingLevel ?? "off",
     };
@@ -319,6 +326,7 @@ function footerRenderKey(
     ctx.thinkingLevel ?? "off",
     resolveConfig(ctx),
     serviceTiers,
+    compatRoute(model, ctx.modelRegistry),
   );
   const usingSubscription = Boolean(
     model &&
@@ -416,8 +424,8 @@ export function installCodexFooter(
 ): void {
   if (ctx.mode !== "tui") return;
   ctx.ui.setFooter((tui, _theme, footerData) => {
-    const footer = createCodexFooter(footerData, ctx, resolveConfig, (modelId) =>
-      catalog.currentServiceTiers(modelId),
+    const footer = createCodexFooter(footerData, ctx, resolveConfig, (model) =>
+      routeServiceTiers(model, (modelId) => catalog.currentServiceTiers(modelId)),
     );
     // A loaded catalog can change the tier the footer shows.
     const unsubscribe = catalog.subscribe(() => tui.requestRender());

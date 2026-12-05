@@ -1,5 +1,7 @@
 import { isString } from "./value-contracts.ts";
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
+import type { Api, Model } from "@earendil-works/pi-ai";
+import { CODEX_PROVIDER } from "./codex-identifiers.ts";
 import { isJsonValue, isObject, type JsonRecord } from "./codex-protocol.ts";
 import type { GrammarToolInputProperties } from "./compaction-checkpoint.ts";
 import { stableResponsesJson } from "./responses-replay.ts";
@@ -18,10 +20,15 @@ export type RequestToolsData = {
   kind: typeof REQUEST_TOOLS_ENTRY_TYPE;
   version: typeof REQUEST_TOOLS_FORMAT_VERSION;
   modelId: string;
+  /** The provider the request went to. Entries without one went to `openai-codex`. */
+  provider: string;
   tools: JsonRecord[];
   /** Input properties of grammar tools, which replayed history encodes as custom tool calls. */
   grammarToolInputProperties: Array<[string, string]>;
 };
+
+/** The model a request went to. */
+export type RequestToolsModel = Pick<Model<Api>, "id" | "provider">;
 
 export type RequestTools = {
   tools: JsonRecord[];
@@ -29,14 +36,15 @@ export type RequestTools = {
 };
 
 export function requestToolsData(
-  modelId: string,
+  model: RequestToolsModel,
   tools: readonly JsonRecord[],
   grammarToolInputProperties: GrammarToolInputProperties,
 ): RequestToolsData {
   return {
     kind: REQUEST_TOOLS_ENTRY_TYPE,
     version: REQUEST_TOOLS_FORMAT_VERSION,
-    modelId,
+    modelId: model.id,
+    provider: model.provider,
     tools: tools.map((tool) => structuredClone(tool)),
     grammarToolInputProperties: [...grammarToolInputProperties].toSorted(([left], [right]) =>
       left.localeCompare(right),
@@ -50,6 +58,7 @@ function parseRequestTools(value: unknown): RequestToolsData | undefined {
     value.kind !== REQUEST_TOOLS_ENTRY_TYPE ||
     value.version !== REQUEST_TOOLS_FORMAT_VERSION ||
     !isString(value.modelId) ||
+    (value["provider"] !== undefined && !isString(value["provider"])) ||
     !Array.isArray(value["tools"]) ||
     !Array.isArray(value["grammarToolInputProperties"])
   ) {
@@ -71,6 +80,7 @@ function parseRequestTools(value: unknown): RequestToolsData | undefined {
     kind: REQUEST_TOOLS_ENTRY_TYPE,
     version: REQUEST_TOOLS_FORMAT_VERSION,
     modelId: value.modelId,
+    provider: isString(value["provider"]) ? value["provider"] : CODEX_PROVIDER,
     tools,
     grammarToolInputProperties: properties,
   };
@@ -82,9 +92,9 @@ function parseRequestTools(value: unknown): RequestToolsData | undefined {
  */
 export function latestRequestTools(
   branch: readonly SessionEntry[],
-  modelId: string,
+  model: RequestToolsModel,
 ): RequestTools | undefined {
-  const data = latestRequestToolsData(branch, modelId);
+  const data = latestRequestToolsData(branch, model);
   return data
     ? { tools: data.tools, grammarToolInputProperties: new Map(data.grammarToolInputProperties) }
     : undefined;
@@ -92,13 +102,13 @@ export function latestRequestTools(
 
 function latestRequestToolsData(
   branch: readonly SessionEntry[],
-  modelId: string,
+  model: RequestToolsModel,
 ): RequestToolsData | undefined {
   for (let index = branch.length - 1; index >= 0; index--) {
     const entry = branch[index];
     if (entry?.type !== "custom" || entry.customType !== REQUEST_TOOLS_ENTRY_TYPE) continue;
     const data = parseRequestTools(entry.data);
-    if (data?.modelId === modelId) return data;
+    if (data?.modelId === model.id && data.provider === model.provider) return data;
   }
   return undefined;
 }
@@ -108,6 +118,6 @@ export function requestToolsChanged(
   branch: readonly SessionEntry[],
   data: RequestToolsData,
 ): boolean {
-  const latest = latestRequestToolsData(branch, data.modelId);
+  const latest = latestRequestToolsData(branch, { id: data.modelId, provider: data.provider });
   return latest === undefined || stableResponsesJson(latest) !== stableResponsesJson(data);
 }

@@ -33,7 +33,7 @@ import {
 } from "./config.ts";
 import type { ConfigContext } from "./config-context.ts";
 import { selectedRegistryModel } from "./model-context.ts";
-import { isCodexModel } from "./request-options.ts";
+import { compatRoute, routeLabel, type CompatRoute, type RouteRegistry } from "./compat-route.ts";
 import { usesResponsesLite } from "./responses-lite.ts";
 import type { ServiceTierLookup } from "./footer.ts";
 import { configServiceTier, serviceTierAvailable } from "./service-tier.ts";
@@ -144,6 +144,7 @@ export function speedNote(
   config: CodexCompatConfig,
   modelId: string,
   catalogTiers: ReadonlySet<string> | undefined,
+  route: CompatRoute = "codex",
 ): string {
   const notes: string[] = [];
   if (Object.hasOwn(config.speedByModel, modelId)) {
@@ -153,18 +154,24 @@ export function speedNote(
   if (tier !== undefined && !serviceTierAvailable(tier, catalogTiers)) {
     const speed = tier === "ultrafast" ? "Ultrafast" : "Fast";
     notes.push(
-      catalogTiers === undefined
-        ? `${modelId} runs at Standard until the Codex model catalog shows ${speed} for it.`
-        : `Your plan does not include ${speed} for ${modelId}, so it runs at Standard.`,
+      route === "platform"
+        ? `The OpenAI API does not offer ${speed} for ${modelId}, so it runs at Standard.`
+        : catalogTiers === undefined
+          ? `${modelId} runs at Standard until the Codex model catalog shows ${speed} for it.`
+          : `Your plan does not include ${speed} for ${modelId}, so it runs at Standard.`,
     );
   }
   return notes.map((note) => `${note} `).join("");
 }
 
-export type SettingsChangeContext = { model: Model<Api> | undefined; sessionId: string };
+export type SettingsChangeContext = {
+  model: Model<Api> | undefined;
+  route: CompatRoute | undefined;
+  sessionId: string;
+};
 export type SettingsCallbacks = {
   getConfig: (ctx: ConfigContext) => CodexCompatConfig;
-  /** The tiers the account's model catalog lists for a model, or `undefined` if unknown. */
+  /** The speed tiers a model offers on its route, or `undefined` while unknown. */
   serviceTiers: ServiceTierLookup;
   onChange: (config: CodexCompatConfig, ctx: SettingsChangeContext) => void;
   hasPersistentSessions?: () => boolean;
@@ -172,7 +179,7 @@ export type SettingsCallbacks = {
 export type CodexSettingsContext = ConfigContext &
   SettingsSessionContext &
   Pick<ExtensionCommandContext, "mode" | "model" | "isIdle" | "waitForIdle"> & {
-    modelRegistry: Pick<ExtensionCommandContext["modelRegistry"], "find">;
+    modelRegistry: RouteRegistry;
     ui: {
       custom: <T>(factory: SettingsMenuFactory<T>) => Promise<T>;
       notify: ExtensionCommandContext["ui"]["notify"];
@@ -232,12 +239,16 @@ export default function registerCodexSettings(
         for (const id of Object.keys(locked)) delete sessionState.changes[id];
         let appliedShell = current.shellTool;
         const model = selectedRegistryModel(ctx);
+        const route = compatRoute(model, ctx.modelRegistry);
         const fields = settingFields.map((field) => {
+          // Responses Lite is a Codex backend envelope.
           const inactive =
-            !isCodexModel(model) || (field.id === "responsesLite" && !usesResponsesLite(model.id));
+            !model ||
+            route === undefined ||
+            (field.id === "responsesLite" && (route !== "codex" || !usesResponsesLite(model.id)));
           const note =
-            field.id === "speed" && isCodexModel(model)
-              ? speedNote(current, model.id, callbacks.serviceTiers(model.id))
+            field.id === "speed" && model && route
+              ? speedNote(current, model.id, callbacks.serviceTiers(model), route)
               : "";
           return {
             ...field,
@@ -253,8 +264,8 @@ export default function registerCodexSettings(
             session: sessionState,
             fields,
             status: () =>
-              isCodexModel(model)
-                ? "Codex settings apply when applied to session or saved."
+              route
+                ? `Codex settings apply to ${routeLabel(route)} when applied to session or saved.`
                 : "Configured preferences are inactive on this provider.",
             prepare: (signal) => waitForSettingsIdle(() => ctx.waitForIdle(), signal),
             guard: (values) => {
@@ -283,7 +294,12 @@ export default function registerCodexSettings(
                 SESSION_SETTINGS_TYPE,
                 sessionSettingsEntry(sessionId, values, nextSession, locked),
               );
-              callbacks.onChange(config, { model: selectedRegistryModel(ctx), sessionId });
+              const selected = selectedRegistryModel(ctx);
+              callbacks.onChange(config, {
+                model: selected,
+                route: compatRoute(selected, ctx.modelRegistry),
+                sessionId,
+              });
               appliedShell = config.shellTool;
             },
           }),

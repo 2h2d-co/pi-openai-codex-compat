@@ -62,6 +62,8 @@ import type { ResponsesOutputMessageItem } from "../extensions/openai-codex-comp
 import { assistantEntry, REPORT_TOOL } from "./codex-provider/codex-provider-harness.ts";
 import { allTiersCatalog } from "./support/model-catalog.ts";
 import { withPromptAsInstructions } from "./support/wire-prompt.ts";
+import { platformModel, routeRegistry } from "./support/route-registry.ts";
+import type { RouteRegistry } from "../extensions/openai-codex-compat/compat-route.ts";
 
 interface TestCompactionResult {
   compaction: {
@@ -188,8 +190,11 @@ class RemoteCompactionTestApi implements RemoteCompactionApi, CodexProviderRunti
   }
 }
 
-function createHarness(branch: SessionEntry[]) {
-  const selected = codexModel();
+function createHarness(
+  branch: SessionEntry[],
+  options: { model?: Model<Api>; registry?: RouteRegistry; apiKey?: string } = {},
+) {
+  const selected = options.model ?? codexModel();
   const notices: string[] = [];
   const pi = new RemoteCompactionTestApi();
   const runtime = new CodexProviderRuntime(pi, () => DEFAULT_CONFIG, allTiersCatalog());
@@ -213,9 +218,10 @@ function createHarness(branch: SessionEntry[]) {
     hasUI: true,
     sessionManager: manager,
     modelRegistry: {
+      ...(options.registry ?? routeRegistry()),
       getApiKeyAndHeaders: async () => ({
         ok: true,
-        apiKey: accessToken(),
+        apiKey: options.apiKey ?? accessToken(),
         headers: { "x-remove": null },
       }),
     },
@@ -298,6 +304,89 @@ test("routes manual compaction through the custom provider runtime", async () =>
     "opaque-state",
   );
   assert.ok(result.compaction.usage);
+});
+
+test("compacts an OpenAI API model with its API key and no Codex headers or metadata", async () => {
+  const user = userEntry("user-1", "Remember BLUE-42.");
+  const registry = routeRegistry({ codexModelIds: ["gpt-6.2-sol"] });
+  const harness = createHarness([user], {
+    model: platformModel("gpt-6.2-sol"),
+    registry,
+    apiKey: "sk-test-platform",
+  });
+  const handler = harness.hooks.sessionBeforeCompact;
+  assert.ok(handler);
+  const compact = () =>
+    handler(
+      {
+        branchEntries: [user],
+        preparation: { firstKeptEntryId: "user-1", tokensBefore: 50_000 },
+        reason: "manual",
+        willRetry: false,
+        signal: new AbortController().signal,
+      },
+      harness.context,
+    );
+
+  const result = requireCompactionResult(await compact());
+  assert.equal(result.compaction.details.kind, CHECKPOINT_ENTRY_TYPE);
+  const request = harness.requests[0];
+  assert.ok(request);
+  assert.deepEqual(requireJsonRecords(request.input).at(-1), { type: "compaction_trigger" });
+  assert.equal(Object.hasOwn(request, "client_metadata"), false);
+  // The remote compaction feature flag is a Codex backend header.
+  assert.deepEqual(harness.requestHeaders[0], { "x-remove": null });
+  const headers = { "x-existing": "value" };
+  harness.hooks.beforeProviderHeaders?.({ headers }, harness.context);
+  assert.deepEqual(headers, { "x-existing": "value" });
+
+  // Pi's own adapter keeps Sign in with ChatGPT, so the package leaves its compaction to Pi.
+  const oauth = createHarness([user], {
+    model: platformModel("gpt-6.2-sol"),
+    registry: routeRegistry({ codexModelIds: ["gpt-6.2-sol"], oauth: true }),
+  });
+  assert.equal(
+    await oauth.hooks.sessionBeforeCompact?.(
+      {
+        branchEntries: [user],
+        preparation: { firstKeptEntryId: "user-1", tokensBefore: 50_000 },
+        reason: "manual",
+        willRetry: false,
+        signal: new AbortController().signal,
+      },
+      oauth.context,
+    ),
+    undefined,
+  );
+  assert.equal(oauth.requests.length, 0);
+});
+
+test("names the OpenAI API in compaction failures of its models", async () => {
+  const user = userEntry("user-1", "Remember BLUE-42.");
+  const harness = createHarness([user], {
+    model: platformModel("gpt-6.2-sol"),
+    registry: routeRegistry({ codexModelIds: ["gpt-6.2-sol"] }),
+    apiKey: "sk-test-platform",
+  });
+  harness.runtime.transport.request = async function* () {
+    yield* [];
+    throw codexHttpError(401, "Unauthorized", "{}");
+  };
+  const result = await harness.hooks.sessionBeforeCompact?.(
+    {
+      branchEntries: [user],
+      preparation: { firstKeptEntryId: "user-1", tokensBefore: 50_000 },
+      reason: "manual",
+      willRetry: false,
+      signal: new AbortController().signal,
+    },
+    harness.context,
+  );
+  assert.deepEqual(result, { cancel: true });
+  assert.deepEqual(harness.hooks.cancellations, [
+    "OpenAI API native compaction failed (HTTP 401). History was preserved.",
+  ]);
+  assert.match(harness.notices[0] ?? "", /^OpenAI API native compaction failed: /);
 });
 
 test("sends the branch's leading system message as compaction instructions", async () => {
@@ -392,7 +481,7 @@ test("declares the branch's saved request tools in native compaction", async () 
   // Pi left `hidden_report` out of the turn request, as codemode `only` mode
   // does, so only the saved request tools reproduce what the turn sent.
   const turnTools = requireJsonRecords(requestTools(model, [REPORT_TOOL, read]));
-  const saved = requestToolsData(model.id, turnTools, new Map([["report", "value"]]));
+  const saved = requestToolsData(model, turnTools, new Map([["report", "value"]]));
   const handler = harness.hooks.sessionBeforeCompact;
   assert.ok(handler);
   const compact = async (branchEntries: SessionEntry[]) =>
@@ -418,8 +507,8 @@ test("declares the branch's saved request tools in native compaction", async () 
   assert.deepEqual(harness.requests.at(-1)?.tools, turnTools);
 
   // The latest parseable entry for the selected model wins.
-  const other = requestToolsData("other-model", [], new Map());
-  const earlier = requestToolsData(model.id, requireJsonRecords(transcriptTools), new Map());
+  const other = requestToolsData({ ...model, id: "other-model" }, [], new Map());
+  const earlier = requestToolsData(model, requireJsonRecords(transcriptTools), new Map());
   for (const later of [
     other,
     { ...saved, version: 2 },
@@ -512,8 +601,9 @@ test("keeps apply_patch history as custom tool calls in sessions without tool de
 
 test("saves request tools in a parseable and order-independent form", () => {
   const tools = [{ type: "function", name: "report" }];
+  const codexTest = { provider: "openai-codex", id: "gpt-test" };
   const data = requestToolsData(
-    "gpt-test",
+    codexTest,
     tools,
     new Map([
       ["zeta", "input"],
@@ -525,7 +615,7 @@ test("saves request tools in a parseable and order-independent form", () => {
     ["zeta", "input"],
   ]);
   const branch = [requestToolsEntry("tools-1", "user-1", data)];
-  assert.deepEqual(latestRequestTools(branch, "gpt-test"), {
+  assert.deepEqual(latestRequestTools(branch, codexTest), {
     tools,
     grammarToolInputProperties: new Map([
       ["alpha", "patch"],
@@ -534,10 +624,19 @@ test("saves request tools in a parseable and order-independent form", () => {
   });
   assert.equal(requestToolsChanged(branch, structuredClone(data)), false);
   assert.equal(
-    requestToolsChanged(branch, requestToolsData("gpt-test", tools, new Map([["zeta", "input"]]))),
+    requestToolsChanged(branch, requestToolsData(codexTest, tools, new Map([["zeta", "input"]]))),
     true,
   );
   assert.equal(requestToolsChanged(branch, { ...data, modelId: "other-model" }), true);
+  // Each provider keeps its own tools for a model id. Entries from before the provider was
+  // recorded belong to `openai-codex`.
+  assert.equal(latestRequestTools(branch, { provider: "openai", id: "gpt-test" }), undefined);
+  assert.equal(requestToolsChanged(branch, { ...data, provider: "openai" }), true);
+  const { provider: _provider, ...legacy } = data;
+  assert.deepEqual(
+    latestRequestTools([requestToolsEntry("tools-legacy", "user-1", legacy)], codexTest)?.tools,
+    tools,
+  );
 });
 
 test("classifies every Pi compaction lifecycle in official Codex metadata", async (t) => {

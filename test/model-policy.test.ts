@@ -3,6 +3,7 @@ import test from "node:test";
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { CHECKPOINT_ENTRY_TYPE } from "../extensions/openai-codex-compat/compaction-checkpoint.ts";
+import { routeRegistry } from "./support/route-registry.ts";
 import { DEFAULT_CONFIG } from "../extensions/openai-codex-compat/config.ts";
 import registerCodexModelPolicy, {
   type CodexModelPolicyApi,
@@ -68,6 +69,7 @@ function createHarness(
     get model() {
       return selectedModel;
     },
+    modelRegistry: routeRegistry(),
     sessionManager: {
       getBranch: () => branch,
     },
@@ -155,6 +157,28 @@ test("activates extension tools only for OpenAI Codex models", async () => {
 
   await harness.handlers.get("session_shutdown")?.(undefined, harness.context);
   assert.deepEqual(harness.activeTools(), ["read", "edit", "write", "bash"]);
+});
+
+test("activates extension tools for API-key OpenAI API models that Codex also serves", async () => {
+  const platform = model("openai", "gpt-6.2-sol", "openai-responses");
+  const harness = createHarness([], platform);
+  harness.context.modelRegistry = routeRegistry({ codexModelIds: [platform.id] });
+  await harness.handlers.get("session_start")?.(undefined, harness.context);
+  const codexTools = ["read", "apply_patch", "exec_command", "write_stdin", "image_gen.imagegen"];
+  assert.deepEqual(harness.activeTools(), codexTools);
+
+  // Codex does not serve the model, so Pi's tools return.
+  await harness.select(model("openai", "gpt-4o", "openai-responses"));
+  assert.deepEqual(harness.activeTools(), ["read", "edit", "write", "bash"]);
+
+  // Sign in with ChatGPT stays with Pi's adapter and tools.
+  harness.context.modelRegistry = routeRegistry({ codexModelIds: [platform.id], oauth: true });
+  await harness.select(platform);
+  assert.deepEqual(harness.activeTools(), ["read", "edit", "write", "bash"]);
+
+  harness.context.modelRegistry = routeRegistry({ codexModelIds: [platform.id] });
+  await harness.select(platform);
+  assert.deepEqual(harness.activeTools(), codexTools);
 });
 
 test("tree navigation reapplies the tool policy to the restored tools", async () => {

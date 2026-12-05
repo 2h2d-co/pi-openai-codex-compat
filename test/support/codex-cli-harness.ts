@@ -59,6 +59,8 @@ export async function linkProductionDependencies(packageRoot: string): Promise<v
 
 type PackagedCli = {
   temporary: string;
+  /** The environment variable that carries the provider credential. */
+  tokenEnv: string;
   agent: string;
   packageRoot: string;
   cli: string;
@@ -70,7 +72,14 @@ type PackagedCli = {
 };
 
 /** Extract the package archive with its production dependencies and select the Pi CLI. */
-async function packagedCli(t: TestContext, live: boolean): Promise<PackagedCli> {
+/** The providers the packaged CLI tests run: OpenAI Codex and the OpenAI API. */
+export type PackagedProvider = "openai-codex" | "openai";
+
+async function packagedCli(
+  t: TestContext,
+  live: boolean,
+  provider: PackagedProvider = "openai-codex",
+): Promise<PackagedCli> {
   const temporary = await mkdtemp(join(tmpdir(), "codex-packaged-cli-"));
   // A running Pi still writes into the directory and keeps the test process alive, so every
   // client stops before the directory is removed, also when the test fails.
@@ -121,21 +130,34 @@ async function packagedCli(t: TestContext, live: boolean): Promise<PackagedCli> 
       "Live validation requires the Pi version pinned as the development dependency.",
     );
   }
-  const token = live
-    ? process.env["PI_CODEX_LIVE_API_KEY"]
-    : `test.${Buffer.from(
-        JSON.stringify({
-          "https://api.openai.com/auth": { chatgpt_account_id: "test-account" },
-        }),
-      ).toString("base64url")}.test`;
-  assert.ok(token, "The live CLI test requires PI_CODEX_LIVE_API_KEY");
+  const tokenEnv = provider === "openai" ? "PI_PLATFORM_LIVE_API_KEY" : "PI_CODEX_LIVE_API_KEY";
+  const offlineToken =
+    provider === "openai"
+      ? "sk-test-offline"
+      : `test.${Buffer.from(
+          JSON.stringify({
+            "https://api.openai.com/auth": { chatgpt_account_id: "test-account" },
+          }),
+        ).toString("base64url")}.test`;
+  const token = live ? process.env[tokenEnv] : offlineToken;
+  assert.ok(token, `The live CLI test requires ${tokenEnv}`);
   await writeFile(
     join(agent, "models.json"),
     JSON.stringify({
-      providers: { "openai-codex": { apiKey: "$PI_CODEX_LIVE_API_KEY" } },
+      providers: { [provider]: { apiKey: `\$${tokenEnv}` } },
     }),
   );
-  return { temporary, agent, packageRoot, cli, piVersion, packageVersion, token, track };
+  return {
+    temporary,
+    tokenEnv,
+    agent,
+    packageRoot,
+    cli,
+    piVersion,
+    packageVersion,
+    token,
+    track,
+  };
 }
 
 /**
@@ -240,10 +262,13 @@ export async function verifyPackagedCli(
     lite: boolean;
     modelId: string;
     replay?: "function" | "foreign" | "model";
+    provider?: PackagedProvider;
   },
 ): Promise<void> {
-  const { temporary, agent, packageRoot, cli, piVersion, packageVersion, token, track } =
-    await packagedCli(t, options.live);
+  const provider = options.provider ?? "openai-codex";
+  const api = provider === "openai" ? "openai-responses" : "openai-codex-responses";
+  const { temporary, tokenEnv, agent, packageRoot, cli, piVersion, packageVersion, token, track } =
+    await packagedCli(t, options.live, provider);
   await writeFile(
     join(agent, "settings.json"),
     JSON.stringify({
@@ -307,13 +332,13 @@ export async function verifyPackagedCli(
   const clientOptions = {
     cliPath: cli,
     cwd: temporary,
-    provider: "openai-codex",
+    provider,
     model: options.modelId,
     env: {
       HOME: temporary,
       PI_CODING_AGENT_DIR: agent,
       PI_OFFLINE: "1",
-      PI_CODEX_LIVE_API_KEY: token,
+      [tokenEnv]: token,
       PI_CODEX_CLI_MOCK: options.live ? "0" : "1",
       PI_CODEX_CLI_REPLAY: options.replay ?? "",
     },
@@ -399,7 +424,7 @@ export async function verifyPackagedCli(
     for (const event of streamEvents) {
       assert.deepEqual(
         { provider: event["provider"], api: event["api"], model: event["model"] },
-        { provider: "openai-codex", api: "openai-codex-responses", model: clientOptions.model },
+        { provider, api, model: clientOptions.model },
       );
     }
     assert.equal(streamEvents.at(-1)?.["type"], "response.completed");
@@ -437,7 +462,12 @@ export async function verifyPackagedCli(
   // inline developer update, so the model must follow the newest marker.
   await turn("SECOND", "bravo", ["verify_release"], "FIRST");
   const compacted = await client.compact();
-  assert.match(compacted.summary, /OpenAI Codex remote compaction checkpoint/);
+  assert.match(
+    compacted.summary,
+    provider === "openai"
+      ? /^OpenAI API remote compaction checkpoint/
+      : /^OpenAI Codex remote compaction checkpoint/,
+  );
   // Pi rebuilds its transcript from the checkpoint snapshot, which now leads
   // with the reloaded prompt.
   await turn("SECOND", "charlie", ["verify_release"]);
@@ -497,7 +527,7 @@ export async function verifyPackagedCli(
   await client.stop();
   t.diagnostic(
     `Pi ${piVersion} packaged ${packageVersion}: ` +
-      `${clientOptions.model}, ` +
+      `${provider}/${clientOptions.model}, ` +
       `${options.lite ? "Lite" : "Responses"}, tools, reload, native compaction, ` +
       "percentage checkpoint, and resume passed",
   );

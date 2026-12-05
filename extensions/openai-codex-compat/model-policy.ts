@@ -3,6 +3,7 @@ import type { Api, Model } from "@earendil-works/pi-ai";
 import { DEFAULT_CONFIG } from "./config.ts";
 import type { ConfigResolver } from "./config-context.ts";
 import { hasNativeCheckpointEntry } from "./compaction-checkpoint.ts";
+import { compatRoute, type RouteRegistry } from "./compat-route.ts";
 import { errorFromThrown } from "./error-from-thrown.ts";
 import { selectedRegistryModel } from "./model-context.ts";
 import { declaresCodexCommandTool, syncCodexTools } from "./tools.ts";
@@ -10,6 +11,7 @@ import type { CommandToolsController } from "./command-tools.ts";
 
 export type CodexModelPolicyContext = Parameters<ConfigResolver>[0] & {
   model: Model<Api> | undefined;
+  modelRegistry: RouteRegistry;
   sessionManager: Pick<ExtensionContext["sessionManager"], "getBranch">;
   ui: Pick<ExtensionContext["ui"], "notify">;
 };
@@ -43,6 +45,7 @@ export function codexModelPolicyApi(pi: ExtensionAPI): CodexModelPolicyApi {
       cwd: ctx.cwd,
       isProjectTrusted: () => ctx.isProjectTrusted(),
       model: selectedRegistryModel(ctx),
+      modelRegistry: ctx.modelRegistry,
       sessionManager: ctx.sessionManager,
       ui: ctx.ui,
     };
@@ -91,7 +94,13 @@ export default function registerCodexModelPolicy(
     // A resumed session restores the tools it declared, so its replaced `bash` is no longer
     // active. Its declared Codex command tools show that it was.
     const bashReplaced = declaresCodexCommandTool(ctx.sessionManager.getBranch());
-    syncCodexTools(pi, ctx.model, resolveConfig(ctx), commandTools, bashReplaced);
+    syncCodexTools(
+      pi,
+      compatRoute(ctx.model, ctx.modelRegistry),
+      resolveConfig(ctx),
+      commandTools,
+      bashReplaced,
+    );
   };
   pi.onSessionStart(syncRestoredTools);
   pi.onSessionTree(syncRestoredTools);
@@ -102,7 +111,12 @@ export default function registerCodexModelPolicy(
 
   pi.onModelSelect(async (event, ctx) => {
     if (restoringRejectedSwitch) {
-      syncCodexTools(pi, event.model, resolveConfig(ctx), commandTools);
+      syncCodexTools(
+        pi,
+        compatRoute(event.model, ctx.modelRegistry),
+        resolveConfig(ctx),
+        commandTools,
+      );
       return;
     }
 
@@ -112,7 +126,12 @@ export default function registerCodexModelPolicy(
       previousModel === undefined ||
       !activeBranchHasCheckpoint(ctx)
     ) {
-      syncCodexTools(pi, event.model, resolveConfig(ctx), commandTools);
+      syncCodexTools(
+        pi,
+        compatRoute(event.model, ctx.modelRegistry),
+        resolveConfig(ctx),
+        commandTools,
+      );
       return;
     }
 
@@ -134,7 +153,12 @@ export default function registerCodexModelPolicy(
     }
 
     if (!restored) {
-      syncCodexTools(pi, event.model, resolveConfig(ctx), commandTools);
+      syncCodexTools(
+        pi,
+        compatRoute(event.model, ctx.modelRegistry),
+        resolveConfig(ctx),
+        commandTools,
+      );
       ctx.ui.notify(
         "The active branch contains a native OpenAI Codex compaction checkpoint, but the previous model could not be restored.",
         "error",

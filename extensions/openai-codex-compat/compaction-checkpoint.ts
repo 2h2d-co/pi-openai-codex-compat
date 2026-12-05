@@ -212,8 +212,9 @@ export function requestGrammarToolInputProperties(
   );
 }
 
-export function remoteCompactionMarkerSummary(): string {
-  return `OpenAI Codex remote compaction checkpoint (${randomUUID()}).`;
+/** The summary Pi shows for a native compaction of a service, such as "OpenAI Codex". */
+export function remoteCompactionMarkerSummary(service = "OpenAI Codex"): string {
+  return `${service} remote compaction checkpoint (${randomUUID()}).`;
 }
 
 type EncodeMessagesOptions = {

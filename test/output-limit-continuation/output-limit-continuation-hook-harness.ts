@@ -52,15 +52,16 @@ export function continuationHarness(options?: {
     },
   };
   registerOutputLimitContinuation(pi);
-  const ctx = {
+  const ctx: OutputLimitContinuationContext = {
     model: codexModel(),
+    route: "codex",
     isIdle: () => options?.idle ?? true,
     hasPendingMessages: () => options?.pending ?? false,
     sessionManager: {
       getSessionId: () => "session-output-limit",
       getBranch: () => branch,
     },
-  } satisfies OutputLimitContinuationContext;
+  };
   return {
     sent,
     async emit(event: string, payload: TestEvent = {}, context = ctx) {

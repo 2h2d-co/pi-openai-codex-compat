@@ -1,5 +1,4 @@
 import type { ExtensionAPI, SessionEntry } from "@earendil-works/pi-coding-agent";
-import type { Api, Model } from "@earendil-works/pi-ai";
 import registerApplyPatch, { APPLY_PATCH_TOOL_NAME, type ApplyPatchApi } from "./apply-patch.ts";
 import registerCommandTools, {
   EXEC_COMMAND_TOOL_NAME,
@@ -14,7 +13,7 @@ import type { ConfigResolver } from "./config-context.ts";
 import { DEFAULT_CONFIG } from "./config.ts";
 import registerImageGeneration, { type ImageGenerationApi } from "./image-generation.ts";
 import { IMAGE_GENERATION_TOOL_NAME, WEB_RUN_TOOL_NAME } from "./namespaced-tools.ts";
-import { isCodexModel } from "./request-options.ts";
+import type { CompatRoute } from "./compat-route.ts";
 import registerWebRun, { type WebRunApi } from "./web-run.ts";
 
 const PI_EDIT_TOOLS = ["edit", "write"] as const;
@@ -117,12 +116,13 @@ export function setCodexCommandTool(
 
 export function syncCodexTools(
   pi: CodexToolActivationApi,
-  model: Model<Api> | undefined,
+  /** The route of the selected model, or `undefined` when the package does not support it. */
+  route: CompatRoute | undefined,
   config: CodexCompatConfig,
   commandTools?: CommandToolsController,
   bashReplaced = false,
 ): void {
-  const codexSelected = isCodexModel(model);
+  const codexSelected = route !== undefined;
   setApplyPatchEnabled(pi, codexSelected && config.applyPatch);
   const unifiedExecActive = setCodexCommandTool(
     pi,

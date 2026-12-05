@@ -17,6 +17,7 @@ import createSessionSetupGate from "./session-setup-gate.ts";
 import registerCodexSettings, { loadSessionConfig } from "./settings-pane.ts";
 import registerCodexThreadLineage, { codexThreadLineageApi } from "./codex-thread-lineage.ts";
 import registerCodexTools, { syncCodexTools } from "./tools.ts";
+import { routeServiceTiers } from "./service-tier.ts";
 
 export {
   closeOpenAICodexWebSocketSessions,
@@ -76,12 +77,13 @@ export default function registerOpenAICodexCompat(pi: ExtensionAPI): void {
   registerCodexModelPolicy(modelPolicy, resolveConfig, commandTools);
   registerCodexSettings(pi, {
     getConfig: resolveConfig,
-    serviceTiers: (modelId) => catalog.currentServiceTiers(modelId),
+    serviceTiers: (model) =>
+      routeServiceTiers(model, (modelId) => catalog.currentServiceTiers(modelId)),
     hasPersistentSessions: commandTools.hasPersistentSessions,
     onChange(config, ctx) {
       activeConfig = config;
       codexProvider.updateSessionConfig(ctx.sessionId, config);
-      syncCodexTools(modelPolicy, ctx.model, config, commandTools);
+      syncCodexTools(modelPolicy, ctx.route, config, commandTools);
     },
   });
   // Registered last, after every other session_start handler.

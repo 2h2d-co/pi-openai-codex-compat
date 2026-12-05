@@ -25,7 +25,7 @@ import {
   type ResponsesOutputMessageItem,
   type ResponsesOutputTextContent,
 } from "./responses-item-schema.ts";
-import { isCodexModel } from "./request-options.ts";
+import { compatRoute, routeLabel } from "./compat-route.ts";
 import type {
   CodexToolExecutionContext,
   ToolDefinitionWithContext,
@@ -173,8 +173,11 @@ export default function registerWebRun(
     annotations: { readOnlyHint: true, openWorldHint: true },
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
       const model = ctx.model;
-      if (!isCodexModel(model)) {
-        throw new Error("web.run is available only with an OpenAI Codex model.");
+      const route = compatRoute(model, ctx.modelRegistry);
+      if (!model || !route) {
+        throw new Error(
+          "web.run is available only with an OpenAI Codex model or an OpenAI API model that Codex also serves.",
+        );
       }
       const authentication = await codexToolAuthentication(ctx, model);
       const config = resolveConfig(ctx);
@@ -195,7 +198,7 @@ export default function registerWebRun(
       if (signal) requestOptions.signal = signal;
       const response = await requestJson(model, SEARCH_ENDPOINT, body, requestOptions);
       if (!isObject(response) || !isString(response["output"])) {
-        throw new Error("OpenAI Codex returned an invalid standalone web-search response.");
+        throw new Error(`${routeLabel(route)} returned an invalid standalone web-search response.`);
       }
       const results = Array.isArray(response["results"])
         ? response["results"].map((result) => structuredClone(result))

@@ -30,3 +30,10 @@ test(
   },
   async (t) => verifyPackagedStartupPrompt(t, { live: false, modelId: "gpt-6.2-sol" }),
 );
+
+test(
+  "packaged Pi CLI openai gpt-6.2-sol transcript lifecycle through the OpenAI API route",
+  { timeout: 120_000 },
+  async (t) =>
+    verifyPackagedCli(t, { live: false, lite: false, modelId: "gpt-6.2-sol", provider: "openai" }),
+);

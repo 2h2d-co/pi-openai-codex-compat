@@ -11,6 +11,7 @@ import type {
 } from "@earendil-works/pi-ai";
 import { Value } from "typebox/value";
 import { isObject, type JsonRecord } from "../codex-protocol.ts";
+import { requestRoute } from "../compat-route.ts";
 import type { CodexStreamAttemptState } from "../codex-stream.ts";
 import {
   RESPONSES_INPUT_ITEM_SCHEMA,
@@ -389,8 +390,11 @@ export function applyServiceTierPricing(
   responseTier: string | undefined,
   timestamp: number,
 ): void {
-  // Codex echoes `default` even for a request it served in the requested tier.
+  // Codex echoes `default` even for a request it served in the requested tier. The OpenAI API
+  // reports the tier that served the request, and `default` when it served a Fast request at
+  // Standard.
   const resolvedTier =
+    requestRoute(model) === "codex" &&
     responseTier === "default" &&
     (requestedTier === "priority" || requestedTier === "flex" || requestedTier === "ultrafast")
       ? requestedTier

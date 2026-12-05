@@ -6,6 +6,7 @@ import {
   uuidv7,
 } from "@earendil-works/pi-ai";
 import { codexCacheKey } from "./codex-cache-key.ts";
+import { requestRoute } from "./compat-route.ts";
 import { isJsonValue, isObject, type JsonRecord, type JsonValue } from "./codex-protocol.ts";
 import { responsesLiteSsePayload } from "./responses-lite.ts";
 import type {
@@ -42,10 +43,13 @@ import { webSocketEventStartsVisibleOutput } from "./codex-transport/codex-trans
 import {
   cacheIdentitySnapshot,
   jsonHeaders,
-  resolveCodexApiUrl,
+  platformJsonHeaders,
+  platformSseHeaders,
+  platformWebsocketHeaders,
+  requestAccountId,
+  resolveRouteApiUrl,
   serializedBytes,
   sseHeaders,
-  validateCodexAuthentication,
   websocketHeaders,
 } from "./codex-transport/codex-transport-request-headers.ts";
 import {
@@ -88,7 +92,9 @@ export type {
 export { CodexTurnState } from "./codex-transport/codex-transport-turn-state.ts";
 export {
   CODEX_WS_REQUEST_START_METADATA_KEY,
+  requestAccountId,
   resolveCodexApiUrl,
+  resolveRouteApiUrl,
   validateCodexAuthentication,
 } from "./codex-transport/codex-transport-request-headers.ts";
 export {
@@ -113,23 +119,18 @@ export async function requestCodexJson(
   body: JsonRecord,
   options: CodexJsonRequestOptions,
 ): Promise<JsonValue> {
-  const headers = jsonHeaders(
-    model.headers,
-    options.headers,
-    options.extraHeaders,
-    validateCodexAuthentication(model, options.apiKey),
-    options.apiKey,
-  );
+  const accountId = requestAccountId(model, options.apiKey);
+  const headers =
+    requestRoute(model) === "codex"
+      ? jsonHeaders(model.headers, options.headers, options.extraHeaders, accountId, options.apiKey)
+      : platformJsonHeaders(model.headers, options.headers, options.extraHeaders, options.apiKey);
   const init: RequestInit = {
     method: "POST",
     headers,
     body: JSON.stringify(body),
   };
   if (options.signal) init.signal = options.signal;
-  const response = await (options.fetch ?? globalThis.fetch)(
-    resolveCodexApiUrl(model.baseUrl, path),
-    init,
-  );
+  const response = await (options.fetch ?? globalThis.fetch)(resolveRouteApiUrl(model, path), init);
   const responseText = await response.text();
   if (!response.ok) {
     throw codexHttpError(response.status, response.statusText, responseText);
@@ -265,7 +266,8 @@ export class CodexTransport {
     const objectBody: JsonRecord = Array.isArray(body) ? {} : body;
     const sseBody = Array.isArray(body) ? body : responsesLiteSsePayload(body);
     const objectSseBody: JsonRecord = Array.isArray(sseBody) ? {} : sseBody;
-    const accountId = options.accountId ?? validateCodexAuthentication(model, options.apiKey);
+    const accountId = options.accountId ?? requestAccountId(model, options.apiKey);
+    const platform = requestRoute(model) === "platform";
     const cacheSessionId = options.cacheRetention === "none" ? undefined : options.sessionId;
     const requestId = codexCacheKey(cacheSessionId);
     const transport = options.transport ?? "auto";
@@ -310,14 +312,16 @@ export class CodexTransport {
     if (websocketDisabled) recordWebSocketSseFallback(cacheSessionId);
     if (transport !== "sse" && !websocketDisabled && !Array.isArray(body)) {
       const websocketRequestBytes = serializedBytes(JSON.stringify(body));
-      const headers = websocketHeaders(
-        model.headers,
-        options.headers,
-        accountId,
-        options.apiKey,
-        requestId || uuidv7(),
-        body,
-      );
+      const headers = platform
+        ? platformWebsocketHeaders(model.headers, options.headers, options.apiKey, requestId)
+        : websocketHeaders(
+            model.headers,
+            options.headers,
+            accountId,
+            options.apiKey,
+            requestId || uuidv7(),
+            body,
+          );
       const webSocketCacheIdentity = cacheIdentitySnapshot(body, headers, accountId);
       let retriedConnectionLimit = false;
       let retriedMissingContinuation = false;
@@ -506,14 +510,16 @@ export class CodexTransport {
 
     const bodyJson = JSON.stringify(sseBody);
     const sseRequestBytes = serializedBytes(bodyJson);
-    const headers = sseHeaders(
-      model.headers,
-      options.headers,
-      accountId,
-      options.apiKey,
-      requestId,
-      objectBody,
-    );
+    const headers = platform
+      ? platformSseHeaders(model.headers, options.headers, options.apiKey, requestId)
+      : sseHeaders(
+          model.headers,
+          options.headers,
+          accountId,
+          options.apiKey,
+          requestId,
+          objectBody,
+        );
     if (sseRecovery) {
       const sseCacheIdentity = cacheIdentitySnapshot(objectSseBody, headers, accountId);
       options.onTransportDiagnostic?.(

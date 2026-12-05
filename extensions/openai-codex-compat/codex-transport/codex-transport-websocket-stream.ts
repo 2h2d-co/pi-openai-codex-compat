@@ -16,11 +16,12 @@ import {
   thrownMessage,
 } from "./codex-transport-errors.ts";
 import { decodeWebSocketData, isTerminalEvent, normalizeEvent } from "./codex-transport-events.ts";
+import { requestRoute } from "../compat-route.ts";
 import {
   CODEX_WS_REQUEST_START_METADATA_KEY,
   captureModelsEtagEvent,
   captureTurnStateEvent,
-  resolveCodexWebSocketUrl,
+  resolveResponsesWebSocketUrl,
   serializedBytes,
   withTurnStateMetadata,
 } from "./codex-transport-request-headers.ts";
@@ -144,6 +145,23 @@ export async function* parseWebSocket(
   }
 }
 
+const HOSTED_TOOL_TYPES: ReadonlySet<string> = new Set([
+  "web_search",
+  "web_search_preview",
+  "image_generation",
+]);
+
+/** The hosted tool types a request declares. */
+export function hostedToolTypes(body: JsonRecord): Set<string> {
+  const types = new Set<string>();
+  for (const tool of Array.isArray(body.tools) ? body.tools : []) {
+    if (isObject(tool) && isString(tool.type) && HOSTED_TOOL_TYPES.has(tool.type)) {
+      types.add(tool.type);
+    }
+  }
+  return types;
+}
+
 export async function* requestWebSocket(
   model: Model<Api>,
   body: JsonRecord,
@@ -156,14 +174,28 @@ export async function* requestWebSocket(
   requestBytes: number,
   onAttempt: (attempt: CodexWebSocketAttempt) => void,
 ): AsyncGenerator<JsonRecord> {
+  const route = requestRoute(model);
+  // An OpenAI API connection that answered a client tool call without a hosted tool rejects
+  // every later request that declares it ("The 'web_search' tool is not available for this
+  // request"), even one that resends the whole history. A new connection accepts it.
+  const hostedTools = route === "platform" ? hostedToolTypes(body) : undefined;
   const acquired = await acquireWebSocket(
-    resolveCodexWebSocketUrl(model.baseUrl),
+    resolveResponsesWebSocketUrl(model),
     headers,
     sessionId,
     accountId,
     options.signal,
     connectTimeoutMs,
+    hostedTools
+      ? (entry) => [...hostedTools].every((type) => entry.hostedToolTypes?.has(type) === true)
+      : undefined,
   );
+  if (hostedTools && acquired.entry) {
+    acquired.entry.hostedToolTypes = new Set([
+      ...(acquired.entry.hostedToolTypes ?? []),
+      ...hostedTools,
+    ]);
+  }
   let keep = false;
   let responseHandleActive = true;
   const discard = (): boolean => {
@@ -188,15 +220,14 @@ export async function* requestWebSocket(
     const warmup = options.warmup === true;
     const requestStartedAtUnixMs = String(Date.now());
     const responseCreateBody = (candidate: JsonRecord): JsonRecord => {
-      const clientMetadata = isObject(candidate.client_metadata)
-        ? { ...candidate.client_metadata }
-        : {};
-      clientMetadata[CODEX_WS_REQUEST_START_METADATA_KEY] = requestStartedAtUnixMs;
-      const responseBody: JsonRecord = {
-        type: "response.create",
-        ...candidate,
-        client_metadata: clientMetadata,
-      };
+      const responseBody: JsonRecord = { type: "response.create", ...candidate };
+      if (route === "codex") {
+        const clientMetadata = isObject(candidate.client_metadata)
+          ? { ...candidate.client_metadata }
+          : {};
+        clientMetadata[CODEX_WS_REQUEST_START_METADATA_KEY] = requestStartedAtUnixMs;
+        responseBody.client_metadata = clientMetadata;
+      }
       if (warmup) responseBody["generate"] = false;
       return responseBody;
     };

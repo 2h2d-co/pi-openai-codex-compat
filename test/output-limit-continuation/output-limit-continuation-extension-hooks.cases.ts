@@ -48,6 +48,7 @@ test("requires the exact raw stop reason and respects existing work", async () =
 
   const otherModel = {
     model: { ...codexModel(), provider: "openai" },
+    route: undefined,
     isIdle: () => true,
     hasPendingMessages: () => false,
     sessionManager: {
@@ -151,4 +152,29 @@ test("aborted settlement discards recovery without restarting the run", async ()
     await harness.emit("agent_settled", { aborted: false });
     assert.equal(harness.sent.length, 1);
   }
+});
+
+test("continues an OpenAI API model's output-limit stop, but not a Codex reply on its turn", async () => {
+  const platform = {
+    model: { ...codexModel(), provider: "openai", api: "openai-responses" },
+    route: "platform",
+    isIdle: () => true,
+    hasPendingMessages: () => false,
+    sessionManager: {
+      getSessionId: () => "session-output-limit",
+      getBranch: () => [],
+    },
+  } satisfies OutputLimitContinuationContext;
+  const platformReply = { ...assistant("length"), provider: "openai", api: "openai-responses" };
+
+  const continued = continuationHarness();
+  await continued.emit("agent_end", { messages: [platformReply] }, platform);
+  await continued.emit("agent_settled", {}, platform);
+  assert.equal(continued.sent.length, 1);
+
+  // The reply came from another provider than the selected model's.
+  const foreign = continuationHarness();
+  await foreign.emit("agent_end", { messages: [assistant("length")] }, platform);
+  await foreign.emit("agent_settled", {}, platform);
+  assert.deepEqual(foreign.sent, []);
 });

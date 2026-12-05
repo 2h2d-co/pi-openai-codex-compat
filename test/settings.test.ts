@@ -15,10 +15,13 @@ import registerCodexSettings, {
   settingFields,
   loadSessionConfig,
   SESSION_SETTINGS_TYPE,
+  speedNote,
   type CodexSettingsContext,
   type CodexSettingsHandler,
 } from "../extensions/openai-codex-compat/settings-pane.ts";
 import { footerModel, footerSettingLabels } from "../extensions/openai-codex-compat/footer.ts";
+import { platformModel, routeRegistry } from "./support/route-registry.ts";
+import { routeServiceTiers } from "../extensions/openai-codex-compat/service-tier.ts";
 import {
   setApplyPatchEnabled,
   setCodexCommandTool,
@@ -69,7 +72,7 @@ test("Codex settings stage edits, block command-session loss, and persist only c
     cwd: root,
     mode: "tui",
     model: undefined,
-    modelRegistry: { find: () => undefined },
+    modelRegistry: routeRegistry(),
     sessionManager: manager,
     isProjectTrusted: () => false,
     isIdle: () => true,
@@ -227,7 +230,10 @@ test("every configuration key has an editor without stale model lists", () => {
   assert.deepEqual(footerSettingLabels(overrides, "gpt-6.2-astra", fastOnly), ["fast"]);
   assert.deepEqual(footerSettingLabels(overrides, "gpt-6.2-sol", both), []);
   assert.deepEqual(footerSettingLabels(overrides, "gpt-6.1-sol", both), ["ultrafast"]);
-  assert.equal(footerModel(model, "high", DEFAULT_CONFIG, () => undefined)?.id, "gpt-test");
+  assert.equal(
+    footerModel(model, "high", DEFAULT_CONFIG, () => undefined, "codex")?.id,
+    "gpt-test",
+  );
 });
 
 const model = {
@@ -325,7 +331,7 @@ test("toggles image_gen.imagegen and web.run independently on Codex models", () 
       active = names;
     },
   };
-  syncCodexTools(pi, model, {
+  syncCodexTools(pi, "codex", {
     ...DEFAULT_CONFIG,
     applyPatch: false,
     imageGeneration: true,
@@ -333,7 +339,7 @@ test("toggles image_gen.imagegen and web.run independently on Codex models", () 
   });
   assert.deepEqual(active, ["read", "edit", "write", "image_gen.imagegen"]);
   for (const webSearch of ["cached", "disabled"] as const) {
-    syncCodexTools(pi, model, {
+    syncCodexTools(pi, "codex", {
       ...DEFAULT_CONFIG,
       applyPatch: false,
       imageGeneration: false,
@@ -409,7 +415,10 @@ test("the Default speed row edits only the default and keeps speedByModel from t
     cwd: root,
     mode: "tui",
     model: astra,
-    modelRegistry: { find: (_provider, id) => (id === astra.id ? astra : undefined) },
+    modelRegistry: {
+      ...routeRegistry(),
+      find: (_provider, id) => (id === astra.id ? astra : undefined),
+    },
     sessionManager: manager,
     isProjectTrusted: () => false,
     isIdle: () => true,
@@ -447,7 +456,8 @@ test("the Default speed row edits only the default and keeps speedByModel from t
     },
     {
       getConfig: () => current,
-      serviceTiers: (modelId) => (modelId === "gpt-6.2-astra" ? new Set(["priority"]) : undefined),
+      serviceTiers: (selected) =>
+        selected.id === "gpt-6.2-astra" ? new Set(["priority"]) : undefined,
       onChange: (config) => {
         current = config;
       },
@@ -490,4 +500,28 @@ test("the Default speed row edits only the default and keeps speedByModel from t
   const reloaded = loadSessionConfig(ctx);
   assert.equal(reloaded.speed, "ultrafast");
   assert.deepEqual(reloaded.speedByModel, speedByModel);
+});
+
+test("describes OpenAI API speeds and shows them in the footer", () => {
+  const config = { ...DEFAULT_CONFIG, speed: "ultrafast" } as const;
+  const tiers = (modelId: string) =>
+    routeServiceTiers(platformModel(modelId), () => assert.fail("Codex catalog read"));
+  assert.equal(
+    speedNote(config, "gpt-6-luna", tiers("gpt-6-luna"), "platform"),
+    "The OpenAI API does not offer Ultrafast for gpt-6-luna, so it runs at Standard. ",
+  );
+  assert.equal(speedNote(config, "gpt-6.2-sol", tiers("gpt-6.2-sol"), "platform"), "");
+  const lookup = (selected: { id: string; provider: string }) => tiers(selected.id);
+  assert.equal(
+    footerModel(platformModel("gpt-6.2-sol"), "high", config, lookup, "platform")?.id,
+    "gpt-6.2-sol • high • ultrafast",
+  );
+  assert.equal(
+    footerModel(platformModel("gpt-6-luna"), "high", config, lookup, "platform")?.id,
+    "gpt-6-luna",
+  );
+  assert.equal(
+    footerModel(platformModel("gpt-6.2-sol"), "high", config, lookup, undefined)?.id,
+    "gpt-6.2-sol",
+  );
 });

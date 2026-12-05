@@ -18,7 +18,7 @@ import {
   captureTurnStateHeader,
   compressBody,
   headersToRecord,
-  resolveCodexUrl,
+  resolveResponsesUrl,
 } from "./codex-transport-request-headers.ts";
 import {
   BASE_DELAY_MS,
@@ -143,10 +143,7 @@ export async function* requestSse(
             body: requestBody,
           };
           if (combined.signal) init.signal = combined.signal;
-          response = await (options.fetch ?? globalThis.fetch)(
-            resolveCodexUrl(model.baseUrl),
-            init,
-          );
+          response = await (options.fetch ?? globalThis.fetch)(resolveResponsesUrl(model), init);
         } catch (error) {
           if (timeoutSignal?.aborted && !options.signal?.aborted) {
             throw new Error(`Codex SSE response headers timed out after ${String(timeoutMs)}ms`, {

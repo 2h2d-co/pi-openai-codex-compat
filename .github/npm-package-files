@@ -71,6 +71,7 @@ extensions/openai-codex-compat/command-shell.ts
 extensions/openai-codex-compat/command-tool-contract.ts
 extensions/openai-codex-compat/command-tools.ts
 extensions/openai-codex-compat/compaction-checkpoint.ts
+extensions/openai-codex-compat/compat-route.ts
 extensions/openai-codex-compat/config-context.ts
 extensions/openai-codex-compat/config.ts
 extensions/openai-codex-compat/error-from-thrown.ts

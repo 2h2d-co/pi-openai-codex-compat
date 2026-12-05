@@ -222,6 +222,8 @@ export interface WebSocketLike {
 export type CachedWebSocket = {
   socket: WebSocketLike;
   busy: boolean;
+  /** The hosted tool types that OpenAI API requests on this connection declared. */
+  hostedToolTypes?: Set<string>;
   continuation?: {
     lastRequestBody: JsonRecord;
     lastResponseId: string;

@@ -40,7 +40,14 @@ import {
   type CompactionDecision,
   type GrammarToolInputProperties,
 } from "../compaction-checkpoint.ts";
-import { CODEX_API, CODEX_TOOL_CALL_PROVIDERS } from "../codex-identifiers.ts";
+import { CODEX_TOOL_CALL_PROVIDERS } from "../codex-identifiers.ts";
+import {
+  isCodexServedPlatformModel,
+  isOpenAIApiKey,
+  requestRoute,
+  routeLabel,
+  type RouteRegistry,
+} from "../compat-route.ts";
 import {
   collectRemoteCompaction,
   isObject,
@@ -74,7 +81,7 @@ import {
   ProviderStreamEventCallbackError,
   WEBSOCKET_CONNECTION_LIMIT_REACHED_CODE,
   isWebSocketConnectionLimitReachedError,
-  validateCodexAuthentication,
+  requestAccountId,
   type CodexContinuationHandle,
   type CodexTransportDiagnostic,
   type CodexWebSocketResponseHandle,
@@ -84,6 +91,7 @@ import type { CodexCatalogAccount, CodexServiceTierCatalog } from "../codex-mode
 import {
   configServiceTier,
   isSpeedServiceTier,
+  platformServiceTiers,
   serviceTierAvailable,
   type SpeedServiceTier,
 } from "../service-tier.ts";
@@ -162,6 +170,24 @@ import {
 } from "./codex-provider-response-attempts.ts";
 
 export const PROVIDER_COMPACTION_BOUNDARY_STOP_REASON = "completed.end_turn_false.context_limit";
+
+/**
+ * The `prompt_cache_options` that Pi AI's `openai` adapter sends for Pi's cache retention
+ * setting. Codex rejects the field, so only OpenAI API requests carry it.
+ */
+export function platformPromptCacheOptions(
+  model: Model<Api>,
+  cacheRetention: OpenAICodexResponsesOptions["cacheRetention"],
+): JsonRecord | undefined {
+  if (requestRoute(model) !== "platform") return undefined;
+  const compat = isObject(model.compat) ? model.compat : {};
+  if (compat["supportsExplicitPromptCacheMode"] !== true) return undefined;
+  if (cacheRetention === "none") return { mode: "explicit" };
+  if (cacheRetention === "long" && compat["supportsLongCacheRetention"] !== false) {
+    return { ttl: "30m" };
+  }
+  return undefined;
+}
 
 export const DEFAULT_RESPONSE_RETRY_POLICY: CodexResponseRetryPolicy = {
   maxRetries: 5,
@@ -269,11 +295,28 @@ export class CodexProviderRuntime {
     if (scope) scope.config = config;
   }
 
-  private responsesLiteEnabled(sessionId: string | undefined): boolean {
+  /** Responses Lite is a Codex backend envelope. OpenAI API requests never use it. */
+  private responsesLiteEnabled(sessionId: string | undefined, model: Model<Api>): boolean {
+    if (requestRoute(model) !== "codex") return false;
     return (
       (sessionId ? this.scopes.get(sessionId)?.config.responsesLite : undefined) ??
       DEFAULT_CONFIG.responsesLite
     );
+  }
+
+  /**
+   * Codex request metadata in `client_metadata`, which only the Codex backend reads. OpenAI API
+   * requests carry none.
+   */
+  private withRequestMetadata(
+    model: Model<Api>,
+    payload: JsonRecord,
+    options: Parameters<typeof withCodexRequestMetadata>[1],
+  ): JsonRecord {
+    if (requestRoute(model) === "codex") return withCodexRequestMetadata(payload, options);
+    const result = structuredClone(payload);
+    delete result["client_metadata"];
+    return result;
   }
 
   private agentTurn(sessionId: string | undefined): ActiveAgentTurn {
@@ -415,12 +458,12 @@ export class CodexProviderRuntime {
     ) {
       return;
     }
-    const key = `${sessionId}\0${options.model.id}\0${options.cacheDiagnostics.envelope}`;
+    const key = `${sessionId}\0${options.model.provider}\0${options.model.id}\0${options.cacheDiagnostics.envelope}`;
     if (this.prewarmedTemplates.has(key)) return;
     this.prewarmedTemplates.add(key);
 
     const cacheSessionId = codexCacheKey(sessionId);
-    const prewarmBody = withCodexRequestMetadata(options.body, {
+    const prewarmBody = this.withRequestMetadata(options.model, options.body, {
       sessionId: cacheSessionId,
       request: { kind: "prewarm" },
       identity: this.metadataIdentity(cacheSessionId, undefined, sessionId),
@@ -505,6 +548,26 @@ export class CodexProviderRuntime {
       ...base,
       stream: (model, context, options) => this.stream(model, context, codexStreamOptions(options)),
       streamSimple: (model, context, options) => this.streamSimple(model, context, options),
+    };
+  }
+
+  /**
+   * Pi's `openai` provider with this runtime for API-key requests to the models OpenAI Codex
+   * also serves. Every other request, including Sign in with ChatGPT, stays with Pi's adapter.
+   */
+  createPlatformProvider(base: Provider, registry: Pick<RouteRegistry, "find">): Provider {
+    const handles = (model: Model<Api>, apiKey: string | undefined): boolean =>
+      isOpenAIApiKey(apiKey) && isCodexServedPlatformModel(model, registry);
+    return {
+      ...base,
+      stream: (model, context, options) =>
+        handles(model, options?.apiKey)
+          ? this.stream(model, context, codexStreamOptions(options))
+          : base.stream(model, context, options),
+      streamSimple: (model, context, options) =>
+        handles(model, options?.apiKey)
+          ? this.streamSimple(model, context, options)
+          : base.streamSimple(model, context, options),
     };
   }
 
@@ -596,7 +659,9 @@ export class CodexProviderRuntime {
       tools: [],
     };
     if (cacheSessionId !== undefined) body.prompt_cache_key = cacheSessionId;
-    body = withCodexRequestMetadata(body, {
+    const promptCacheOptions = platformPromptCacheOptions(model, requestOptions.cacheRetention);
+    if (promptCacheOptions) body["prompt_cache_options"] = promptCacheOptions;
+    body = this.withRequestMetadata(model, body, {
       sessionId: cacheSessionId,
       request: { kind: "turn" },
       identity: this.metadataIdentity(
@@ -636,32 +701,41 @@ export class CodexProviderRuntime {
   ): Promise<JsonRecord> {
     const tier = body.service_tier;
     if (!isSpeedServiceTier(tier)) return body;
-    await this.catalog.load(account, signal);
-    if (serviceTierAvailable(tier, this.catalog.serviceTiers(account.accountId, model.id))) {
-      return body;
-    }
+    const platform = requestRoute(model) === "platform";
+    if (!platform) await this.catalog.load(account, signal);
+    const tiers = platform
+      ? platformServiceTiers(model.id)
+      : this.catalog.serviceTiers(account.accountId, model.id);
+    if (serviceTierAvailable(tier, tiers)) return body;
     const gated = { ...body };
     delete gated.service_tier;
-    this.noticeUnavailableTier(sessionId, account.accountId, model.id, tier);
+    this.noticeUnavailableTier(sessionId, model, account.accountId, tier);
     return gated;
   }
 
   private noticeUnavailableTier(
     sessionId: string | undefined,
+    model: Model<Api>,
     accountId: string,
-    modelId: string,
     tier: SpeedServiceTier,
   ): void {
     const scope = sessionId ? this.scopes.get(sessionId) : undefined;
-    const key = JSON.stringify([sessionId, accountId, modelId, tier]);
+    const key = JSON.stringify([sessionId, model.provider, accountId, model.id, tier]);
     if (!scope || this.unavailableTierNotices.has(key)) return;
     this.unavailableTierNotices.add(key);
     const speed = tier === "ultrafast" ? "Ultrafast" : "Fast";
+    if (requestRoute(model) === "platform") {
+      scope.notify(
+        `The OpenAI API does not offer ${speed} for ${model.id}, so its requests run at Standard speed.`,
+        "warning",
+      );
+      return;
+    }
     const failure = this.catalog.failure(accountId);
     scope.notify(
       failure === undefined
-        ? `Your ChatGPT plan does not include ${speed} for ${modelId}, so its requests run at Standard speed.`
-        : `The OpenAI Codex model catalog could not be loaded (${failure}), so ${modelId} runs at Standard speed instead of ${speed} until it loads.`,
+        ? `Your ChatGPT plan does not include ${speed} for ${model.id}, so its requests run at Standard speed.`
+        : `The OpenAI Codex model catalog could not be loaded (${failure}), so ${model.id} runs at Standard speed instead of ${speed} until it loads.`,
       "warning",
     );
   }
@@ -685,10 +759,11 @@ export class CodexProviderRuntime {
     this.activateThread(sessionId);
     const agentTurn = options.agentTurn ?? this.agentTurn(sessionId);
     const responsesLiteEnabled =
-      options.responsesLiteEnabled ?? this.responsesLiteEnabled(sessionId);
+      options.responsesLiteEnabled ?? this.responsesLiteEnabled(sessionId, options.model);
     const apiKey = options.requestOptions.apiKey;
-    const accountId = validateCodexAuthentication(options.model, apiKey);
-    const payload = withCodexRequestMetadata(
+    const accountId = requestAccountId(options.model, apiKey);
+    const payload = this.withRequestMetadata(
+      options.model,
       remoteCompactionPayload({
         template: options.template,
         modelId: options.model.id,
@@ -743,7 +818,7 @@ export class CodexProviderRuntime {
           requestKind: "compaction",
           turnState: agentTurn.turnState,
           cacheDiagnostics,
-          onModelsEtag: (etag) => this.catalog.noteModelsEtag(accountId, etag),
+          onModelsEtag: (etag) => this.noteModelsEtag(options.model, accountId, etag),
           onWebSocketResponseHandle(handle) {
             webSocketResponseHandle = handle;
           },
@@ -852,7 +927,7 @@ export class CodexProviderRuntime {
       throw new Error("Pi's active session branch changed while Codex was compacting.");
     }
     scope.manager.appendCompaction(
-      remoteCompactionMarkerSummary(),
+      remoteCompactionMarkerSummary(routeLabel(requestRoute(model))),
       firstKeptEntryId,
       scope.contextTokens ?? 0,
       compacted.checkpoint,
@@ -860,7 +935,7 @@ export class CodexProviderRuntime {
       compacted.usage,
     );
     scope.notify(
-      `OpenAI Codex context compacted at ${scope.contextPercent.toFixed(1)}% and will continue.`,
+      `${routeLabel(requestRoute(model))} context compacted at ${scope.contextPercent.toFixed(1)}% and will continue.`,
       "info",
     );
     this.advanceWindow(sessionId);
@@ -872,11 +947,16 @@ export class CodexProviderRuntime {
     if (requestEffort !== undefined && isObject(compactedBody["reasoning"])) {
       compactedBody["reasoning"] = { ...compactedBody["reasoning"], effort: requestEffort };
     }
-    return withCodexRequestMetadata(compactedBody, {
+    return this.withRequestMetadata(model, compactedBody, {
       sessionId: cacheSessionId,
       request: { kind: "turn" },
       identity: this.metadataIdentity(cacheSessionId, agentTurn, sessionId),
     });
+  }
+
+  /** Only Codex responses report the account's model catalog ETag. */
+  private noteModelsEtag(model: Model<Api>, accountId: string, etag: string): void {
+    if (requestRoute(model) === "codex") this.catalog.noteModelsEtag(accountId, etag);
   }
 
   stream(
@@ -891,7 +971,7 @@ export class CodexProviderRuntime {
     const output: AssistantMessage = {
       role: "assistant",
       content: [],
-      api: CODEX_API,
+      api: model.api,
       provider: model.provider,
       model: model.id,
       ...(updateEffort === undefined ? {} : { providerThinkingLevel: updateEffort }),
@@ -903,13 +983,13 @@ export class CodexProviderRuntime {
     let releaseRequest = () => {};
     let registeredPostToolDisposition: CodexPostToolDisposition | undefined;
     const streamingTask = (async () => {
-      const accountId = validateCodexAuthentication(model, requestOptions.apiKey);
+      const accountId = requestAccountId(model, requestOptions.apiKey);
       releaseRequest = await this.acquireRequest(runtimeSessionId, requestOptions.signal);
       this.activateThread(runtimeSessionId);
       const cacheSessionId =
         requestOptions.cacheRetention === "none" ? undefined : codexCacheKey(runtimeSessionId);
       const agentTurn = this.agentTurn(runtimeSessionId);
-      const responsesLiteEnabled = this.responsesLiteEnabled(runtimeSessionId);
+      const responsesLiteEnabled = this.responsesLiteEnabled(runtimeSessionId, model);
       let carriedResponseRetries = 0;
       const pendingPostToolDisposition = this.findPostToolDisposition(context);
       if (pendingPostToolDisposition) {
@@ -966,6 +1046,7 @@ export class CodexProviderRuntime {
       if (runtimeSessionId && agentRequest) {
         this.templates.set(runtimeSessionId, {
           modelId: model.id,
+          provider: model.provider,
           payload: replacementValues ? {} : withoutConversationInput(body),
           grammarToolInputProperties,
           requestOptions: { ...requestOptions },
@@ -977,7 +1058,7 @@ export class CodexProviderRuntime {
       const sentTools =
         agentRequest && !replacementValues
           ? requestToolsData(
-              model.id,
+              model,
               Array.isArray(body.tools) ? body.tools.filter(isObject) : [],
               grammarToolInputProperties,
             )
@@ -1049,7 +1130,7 @@ export class CodexProviderRuntime {
         requestKind: "turn" as const,
         turnState: agentTurn.turnState,
         cacheDiagnostics,
-        onModelsEtag: (etag: string) => this.catalog.noteModelsEtag(accountId, etag),
+        onModelsEtag: (etag: string) => this.noteModelsEtag(model, accountId, etag),
         onContinuationReady(handle: CodexContinuationHandle) {
           continuationHandle = handle;
         },
@@ -1426,7 +1507,7 @@ export class CodexProviderRuntime {
     compactionMetadata: CodexCompactionMetadata;
     compactionDecision: CompactionDecision;
   }): Promise<CodexCompactionResult> {
-    validateCodexAuthentication(options.model, options.requestOptions.apiKey);
+    requestAccountId(options.model, options.requestOptions.apiKey);
     const release = await this.acquireRequest(
       options.requestOptions.sessionId,
       options.requestOptions.signal,

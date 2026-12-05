@@ -16,6 +16,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { addRemoteCompactionFeature, isObject, type JsonRecord } from "./codex-protocol.ts";
 import { CODEX_API, CODEX_PROVIDER } from "./codex-identifiers.ts";
+import { compatRoute, routeLabel, type CompatRoute, type RouteRegistry } from "./compat-route.ts";
 import {
   branchInstructions,
   branchTranscript,
@@ -49,7 +50,7 @@ export type RemoteCompactionContext = Parameters<ConfigResolver>[0] & {
   getSystemPrompt: ExtensionContext["getSystemPrompt"];
   hasUI: boolean;
   model: Model<Api> | undefined;
-  modelRegistry: Pick<ExtensionContext["modelRegistry"], "getApiKeyAndHeaders">;
+  modelRegistry: Pick<ExtensionContext["modelRegistry"], "getApiKeyAndHeaders"> & RouteRegistry;
   sessionManager: Pick<
     ExtensionContext["sessionManager"],
     "getBranch" | "getLeafId" | "getSessionId"
@@ -112,8 +113,8 @@ const IDENTIFIER = /^[a-z][a-z0-9_]{0,63}$/;
  * WebSocket close reasons, and JSON parser errors can quote provider text, so only statuses, codes,
  * and the kind of failure are named.
  */
-export function cancellationReason(error: unknown): string {
-  const failed = "OpenAI Codex native compaction failed";
+export function cancellationReason(error: unknown, route: CompatRoute = "codex"): string {
+  const failed = `${routeLabel(route)} native compaction failed`;
   let details: string[] = [];
   if (error instanceof CodexProtocolError) {
     details = ["invalid Codex response"];
@@ -263,24 +264,29 @@ export default function registerRemoteCompaction(
   });
 
   pi.onSessionBeforeCompact(async (event, ctx) => {
-    if (!selectedCodexModel(ctx.model)) return undefined;
+    const route = compatRoute(ctx.model, ctx.modelRegistry);
+    if (!ctx.model || !route) return undefined;
+    const label = routeLabel(route);
     if (event.signal.aborted) return { cancel: true };
     runtime.captureScope(ctx);
 
     try {
       const authentication = await ctx.modelRegistry.getApiKeyAndHeaders(ctx.model);
       if (!authentication.ok) throw new Error(authentication.error);
-      if (!authentication.apiKey) throw new Error("OpenAI Codex authentication is unavailable.");
+      if (!authentication.apiKey) throw new Error(`${label} authentication is unavailable.`);
 
       const sessionId = ctx.sessionManager.getSessionId();
       const cached = runtime.latestTemplate(sessionId);
-      const matching = cached?.modelId === ctx.model.id ? cached : undefined;
+      const matching =
+        cached?.modelId === ctx.model.id && cached.provider === ctx.model.provider
+          ? cached
+          : undefined;
       // Declare the tools the branch's latest request to this model sent, as
       // saved in the session. The transcript also lists tools Pi leaves out of
       // requests (codemode `only` mode), and other extensions can edit them.
       // Sessions without a saved entry, such as those older versions wrote,
       // declare the transcript's current tools.
-      const saved = latestRequestTools(event.branchEntries, ctx.model.id);
+      const saved = latestRequestTools(event.branchEntries, ctx.model);
       const transcript = saved ? undefined : branchTranscript(event.branchEntries);
       const config = resolveConfig(ctx);
       const grammarToolInputProperties =
@@ -313,7 +319,11 @@ export default function registerRemoteCompaction(
       const requestOptions: OpenAICodexResponsesOptions = {
         ...matching?.requestOptions,
         apiKey: authentication.apiKey,
-        headers: featureHeaders(authentication.headers),
+        // The remote compaction feature header is a Codex backend flag.
+        headers:
+          route === "codex"
+            ? featureHeaders(authentication.headers)
+            : { ...authentication.headers },
         sessionId,
         signal: event.signal,
       };
@@ -340,7 +350,7 @@ export default function registerRemoteCompaction(
       });
 
       const compaction: CompactionResult = {
-        summary: remoteCompactionMarkerSummary(),
+        summary: remoteCompactionMarkerSummary(label),
         firstKeptEntryId: event.preparation.firstKeptEntryId,
         tokensBefore: event.preparation.tokensBefore,
         details: compacted.checkpoint,
@@ -351,11 +361,11 @@ export default function registerRemoteCompaction(
       if (!event.signal.aborted && ctx.hasUI) {
         const failure = errorFromThrown(
           error,
-          "OpenAI Codex native compaction failed with a non-Error value.",
+          `${label} native compaction failed with a non-Error value.`,
         );
-        ctx.ui.notify(`OpenAI Codex native compaction failed: ${failure.message}`, "error");
+        ctx.ui.notify(`${label} native compaction failed: ${failure.message}`, "error");
       }
-      if (!event.signal.aborted) pi.publishCancellation(cancellationReason(error));
+      if (!event.signal.aborted) pi.publishCancellation(cancellationReason(error, route));
       return { cancel: true };
     }
   });

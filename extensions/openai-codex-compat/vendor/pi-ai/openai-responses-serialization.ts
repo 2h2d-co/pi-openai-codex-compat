@@ -868,9 +868,12 @@ export function convertResponsesMessages(
           });
         }
       };
-      const nativeItems = message.responseId
-        ? options?.nativeAssistantItems?.get(message.responseId)
-        : undefined;
+      // Native items belong to the provider that answered: an `openai-codex` reply and an
+      // `openai` reply of the same model id carry encrypted items of different services.
+      const nativeItems =
+        isSameModel && message.responseId
+          ? options?.nativeAssistantItems?.get(message.responseId)
+          : undefined;
       if (nativeItems) {
         if (nativeItems.length > 0) pushConfigurationUpdate();
         messages.push(...nativeItems.map((item) => structuredClone(item)));

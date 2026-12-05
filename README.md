@@ -1,10 +1,11 @@
 # pi-openai-codex-compat
 
-OpenAI Codex compatibility for [Pi](https://github.com/earendil-works/pi-mono), combining Fast and Ultrafast speeds, native Codex compaction, and Codex-optimized model features in one Pi package.
+OpenAI Codex compatibility for [Pi](https://github.com/earendil-works/pi-mono), combining Fast and Ultrafast speeds, native Codex compaction, and Codex-optimized model features in one Pi package. It serves the `openai-codex` provider with a ChatGPT login, and the same models on the `openai` provider with an OpenAI API key. See [OpenAI API](#openai-api).
 
 ## Features
 
-- **Request-level speed**: keeps the canonical `openai-codex` provider id and models selected while adding `service_tier: "priority"` (Fast) or `service_tier: "ultrafast"` (Ultrafast) at the request boundary.
+- **OpenAI API support**: serves `openai` models that OpenAI Codex also serves through the same transport, tools, and native compaction when Pi authenticates `openai` with an API key.
+- **Request-level speed**: keeps the selected provider id and model while adding `service_tier: "priority"` (Fast) or `service_tier: "ultrafast"` (Ultrafast) at the request boundary.
 - **Native compaction**: uses Codex `remote_compaction_v2` for `/compact`, Pi threshold compaction, context-overflow recovery, and an optional percentage threshold.
 - **Codex `apply_patch`**: provides an optional patch tool with the Codex grammar, parser, fuzzy matcher, overwrite semantics, filesystem behavior, model-facing result format, structured history, and diff-oriented TUI rendering. Pi sends it as an OpenAI custom grammar tool when the model supports that protocol and as a normal function tool otherwise.
 - **Codex command tools**: replaces an active Pi `bash` tool with either the persistent `exec_command` + `write_stdin` pair or the one-shot `shell_command` tool. Unified exec is the default and supports optional PTY sessions through `node-pty`.
@@ -17,13 +18,13 @@ OpenAI Codex compatibility for [Pi](https://github.com/earendil-works/pi-mono), 
 - **Draft settings pane**: `/codex-settings` stages edits before applying them. Apply to session stores them with the session without changing configuration files. Ctrl+S saves and applies them. Escape discards only unapplied drafts.
 - **Session-aware footer**: shows the current Pi session ID on the first line and appends non-default Codex request modes to the model side of Pi's normal second line.
 
-Pi provides the Codex OAuth flow and model catalog. At session start, this package overrides the built-in `openai-codex` runtime under the same provider id so ordinary responses and remote compaction share one transport, parser, native-history store, and sticky WebSocket session.
+Pi provides the Codex OAuth flow, the OpenAI API key login, and both model catalogs. At session start, this package overrides the built-in `openai-codex` runtime under the same provider id so ordinary responses and remote compaction share one transport, parser, native-history store, and sticky WebSocket session. It also overrides the built-in `openai` runtime for API-key requests to the models OpenAI Codex serves, and leaves every other `openai` request to Pi.
 
 ## Requirements
 
 - Node.js 22.19 or newer
 - Pi `>=1.8.0 <1.9.0`
-- An OpenAI Codex login in Pi
+- An OpenAI Codex login in Pi, an OpenAI API key for Pi's `openai` provider, or both
 
 Restart Pi after upgrading its runtime. `/reload` reloads extensions but cannot
 upgrade the running Pi process. At load time, the extension requires the host's
@@ -37,11 +38,14 @@ compatibility. The API checks detect missing capabilities from before Pi 0.99.
 They do not distinguish a Pi 0.99 executable from Pi 1.8.0 when its metadata
 points at the newer installation.
 
-Authenticate through Pi if needed:
+Authenticate through Pi if needed. Choose the API key method for `openai`:
 
 ```text
 /login openai-codex
+/login openai
 ```
+
+Pi's `openai` provider also reads `OPENAI_API_KEY`.
 
 The extension sets up each session when Pi starts it (`session_start`). A prompt or compaction
 that starts earlier, such as a prompt sent while another extension is still starting, waits until
@@ -49,7 +53,7 @@ that setup is done. Pi's interactive, print, JSON, and RPC modes start every ses
 must call `session.bindExtensions()`, also after replacing the session. Without it, Pi never
 starts the session for extensions, and a prompt waits forever.
 
-**Pi's virtual models are not supported.** The package's features check the selected model, not the model that answers a request. Pi's experimental virtual models, registered with `pi.registerVirtualModel()`, stay selected while Pi routes each request to a physical model. With a virtual model selected, the package deactivates its tools, omits the speed and the other request controls, and leaves compaction and output-limit continuation to Pi. This holds even for a virtual model listed under `openai-codex` or one that routes every request to an `openai-codex` model. Routed `openai-codex` requests still use the package's transport. Select an `openai-codex` model directly to use the package's features.
+**Pi's virtual models are not supported.** The package's features check the selected model, not the model that answers a request. Pi's experimental virtual models, registered with `pi.registerVirtualModel()`, stay selected while Pi routes each request to a physical model. With a virtual model selected, the package deactivates its tools, omits the speed and the other request controls, and leaves compaction and output-limit continuation to Pi. This holds even for a virtual model listed under `openai-codex` or one that routes every request to a supported model. Routed requests to supported models still use the package's transport. Select a supported model directly to use the package's features.
 
 ## Compatibility baseline and differences
 
@@ -60,7 +64,7 @@ The compatibility baseline is official Codex CLI `0.149.1`, released August 24, 
 | Area                                          | This package by default                                                                                                                                                                                                                                                                                                                                                                                                          | Official Codex                                                                                                                                | Configuration                                                                                                                                                               |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Generated-image detail sent back to the model | Sends image tool-result content with `input_image.detail: "auto"`. On GPT-5.6, `auto` uses original-size image accounting.                                                                                                                                                                                                                                                                                                       | Uses `high`.                                                                                                                                  | `imageDetail`: `auto`, `low`, `high`, or `original`.                                                                                                                        |
-| Image-generation tool                         | Enabled whenever an `openai-codex` model is selected. Backend capability and account failures surface when the tool executes.                                                                                                                                                                                                                                                                                                    | Stable and enabled by default, but additionally gated by plan, model, provider, authentication, image-generation, and namespace capabilities. | `imageGeneration`: boolean.                                                                                                                                                 |
+| Image-generation tool                         | Enabled whenever a supported model is selected. Backend capability and account failures surface when the tool executes.                                                                                                                                                                                                                                                                                                          | Stable and enabled by default, but additionally gated by plan, model, provider, authentication, image-generation, and namespace capabilities. | `imageGeneration`: boolean.                                                                                                                                                 |
 | Standalone `web.run`                          | Disabled by default; when enabled, preferred over hosted `web_search` and sent with the complete reserved schema and description.                                                                                                                                                                                                                                                                                                | Enabled by default for `gpt-5.6-sol` through Responses Lite; otherwise subject to standalone-search feature and runtime gates.                | `webRun`: boolean.                                                                                                                                                          |
 | Hosted web search                             | Disabled by default; when enabled, injected only for ordinary Responses while `web.run` is inactive. Responses Lite omits hosted tools.                                                                                                                                                                                                                                                                                          | Omitted for `gpt-5.6-sol` while standalone `web.run` is available; otherwise defaults to cached mode when hosted search is supported.         | `webRun` and `webSearch`: `disabled`, `cached`, `indexed`, or `live`.                                                                                                       |
 | Coding mutation tools                         | Enables `apply_patch` and suppresses Pi's active `edit` and `write` tools.                                                                                                                                                                                                                                                                                                                                                       | Chooses its tool surface from model metadata and runtime capabilities; there are no Pi `edit` or `write` tools to suppress.                   | `applyPatch`: boolean.                                                                                                                                                      |
@@ -93,7 +97,7 @@ The compatibility baseline is official Codex CLI `0.149.1`, released August 24, 
 | Header hooks                | An internal percentage-compaction request reuses the already transformed provider headers. It cannot independently rerun Pi's `before_provider_headers` hook.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Native retained context     | Deliberately differs from current Codex. The package retains recent user messages under a text-only 64k budget before the opaque compaction item, and keeps every developer and system message in place outside that budget so prompt updates are never compacted away. Current Codex applies a second installed-history filter that drops developer/system wrappers and non-real-user messages, can retain eligible structured agent commentary, and trims oversized function outputs before compaction. Codex `0.149.1` also adds a default-disabled mode that charges retained images to the budget and keeps each image with adjacent harness labels as an atomic boundary unit. Pi keeps its existing checkpoint shape by design.                                                                                                                                                                                                                                                                                                                                            |
 | Tool namespaces             | Responses Lite groups Pi's ordinary function/custom declarations into upstream's canonical `functions` namespace and maps that default namespace back to bare Pi names. Pi registers dotted names such as `web.run` as exact flat identifiers, so the provider converts only the fixed extension-owned allowlist into non-default Responses namespace/member identities and rejects unknown or ambiguously flat namespaced calls.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| Capability gating           | Tool activation is based on the selected `openai-codex` provider plus package settings. It does not reproduce every official model-metadata, plan, feature-stage, executor, mode, or account gate.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Capability gating           | Tool activation is based on the selected supported model plus package settings. It does not reproduce every official model-metadata, plan, feature-stage, executor, mode, or account gate.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Sandbox and approvals       | Pi extensions run with full process permissions. Command tools, `apply_patch`, local image reads, generated-image writes, and sibling Codex endpoints do not use Codex's sandbox, permission-profile, environment, or approval lifecycle.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Image tool instructions     | The package retains the server-reserved image-generation schema while replacing Rust-specific path annotations and Codex Code Mode instructions with model-facing descriptions, a prompt snippet, and system-prompt guidelines. Image-count bounds and selector exclusivity are enforced before execution.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Image artifact hint         | When image saving succeeds, this package always returns the path hint, says “the generated image,” and has no 1,024-byte cutoff. Official Codex says “a generated image” and omits the hint when it exceeds 1,024 UTF-8 bytes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -179,9 +183,57 @@ For a temporary development run:
 pi --no-extensions -e .
 ```
 
+## OpenAI API
+
+The package also serves Pi's `openai` provider when Pi authenticates it with an OpenAI API key.
+It handles the `openai` models that OpenAI Codex also serves, such as `openai/gpt-6.2-sol` and
+`openai/gpt-6.2-astra`: an `openai` model qualifies when Pi's `openai-codex` catalog lists the
+same model id. This README calls these models and every `openai-codex` model _supported models_.
+Pi's own adapter keeps every other `openai` model and every `openai` request that uses Sign in
+with ChatGPT, and the package's tools and settings stay inactive for them.
+
+The OpenAI API accepts the Codex request protocol at `api.openai.com`, so these features work on
+both routes:
+
+- WebSocket mode at `wss://api.openai.com/v1/responses`, with prewarming, `previous_response_id`
+  continuation, and the sticky SSE fallback;
+- native compaction with `compaction_trigger`;
+- `configuration_update` items for mid-conversation thinking-level changes;
+- command tools, `apply_patch` as a custom grammar tool, and the reserved `image_gen.imagegen`
+  and `web.run` schemas;
+- `image_gen.imagegen` through `/v1/images/generations` and `/v1/images/edits`, and `web.run`
+  through `/v1/alpha/search`, with the API key;
+- hosted `web_search`.
+
+The routes differ in these ways:
+
+| Area                      | OpenAI Codex                                                                 | OpenAI API                                                                                                           |
+| ------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Authentication            | ChatGPT login and its `chatgpt-account-id` header                            | `Authorization: Bearer` with the API key                                                                             |
+| Request metadata          | Codex `client_metadata` and thread, window, turn-state, and routing headers  | `session-id` and `x-client-request-id`, as Pi's `openai` adapter sends, and no `client_metadata`                     |
+| Responses Lite            | Opt-in through `responsesLite`                                               | Never used. The setting is inactive.                                                                                 |
+| Speed availability        | The tiers the account's Codex model catalog lists                            | Fast on every supported model, and Ultrafast on GPT-6.2 Sol, GPT-6.2 Astra, GPT-6 Astra, and GPT-6.1 Sol             |
+| Reported tier and price   | Codex reports `default` for every tier, so the requested tier sets the price | The API reports the tier that served the request, `fast`, `ultrafast`, or `default`, and that tier sets the price    |
+| Prompt cache              | `prompt_cache_key`                                                           | `prompt_cache_key`, and the `prompt_cache_options` that Pi's `openai` adapter sends for Pi's cache retention setting |
+| Hosted indexed web search | `indexed_web_access`                                                         | Searches like `live`, because the API rejects `indexed_web_access`                                                   |
+| Model metadata            | Pi's `openai-codex` catalog                                                  | Pi's `openai` catalog, including its prices and compatibility flags                                                  |
+
+Hosted tools need one more rule on the OpenAI API. A WebSocket connection that answered a
+client tool call without a hosted tool, such as `web_search`, rejects every later request that
+declares it, even one that resends the whole history. When a request declares a hosted tool type
+that its connection has not carried, the package opens a new connection and sends the full
+history.
+
+Transport diagnostics record a fingerprint of the API key, `api-key:` and the first 16 hex
+digits of its SHA-256, where Codex requests record the ChatGPT account id.
+
+Stored native response items replay only to the provider that produced them, as Pi treats a
+provider switch. The model switch rule for native checkpoints covers switches between the two
+routes too.
+
 ## Speed
 
-Keep using an `openai-codex` model and choose a **Default speed** in `/codex-settings`:
+Keep using a supported model and choose a **Default speed** in `/codex-settings`:
 
 - `standard` sends no service tier.
 - `fast` adds `service_tier: "priority"`.
@@ -189,6 +241,13 @@ Keep using an `openai-codex` model and choose a **Default speed** in `/codex-set
 
 The extension adds the tier to ordinary and native-compaction requests without introducing
 another provider id or changing the selected model.
+
+On the OpenAI API, Fast covers every supported model and Ultrafast covers GPT-6.2 Sol, GPT-6.2
+Astra, GPT-6 Astra, and GPT-6.1 Sol. Other models reject Ultrafast, so their Ultrafast requests
+run at Standard and a warning names the model once per session. The API reports the tier that
+served each request, `fast` for a Fast request, and `default` when it served a Fast request at
+Standard, and Pi's usage totals price the reported tier. The rest of this section describes the
+Codex route.
 
 The ChatGPT plan decides which models get each speed. Ultrafast covers GPT-6.2 Sol and Astra,
 GPT-6 Astra, and GPT-6.1 Sol: Pro $200 includes it only for GPT-6.2 Sol, and Pro $500 and eligible
@@ -328,23 +387,23 @@ Example:
 
 Defaults:
 
-| Setting                 | Values                                                | Default        | Behavior                                                                                                                                                                                                                                                          |
-| ----------------------- | ----------------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `speed`                 | `standard`, `fast`, `ultrafast`                       | `standard`     | The default speed. Adds `service_tier: "priority"` (`fast`) or `service_tier: "ultrafast"` (`ultrafast`) to requests whose model has the tier in the account's model catalog, while retaining the current `openai-codex` provider and model. See [Speed](#speed). |
-| `speedByModel`          | object of model id to `standard`, `fast`, `ultrafast` | `{}`           | Replaces the default speed for each listed model. Only JSON files set it. A project entry replaces the global entry for the same model. See [Speed](#speed).                                                                                                      |
-| `responsesLite`         | boolean                                               | `false`        | Uses Codex's Responses Lite input envelope on supported models when enabled. By default, those models use ordinary Responses instructions and tools.                                                                                                              |
-| `toolBackground`        | `subtle`, `status`, `none`                            | `subtle`       | Controls the shared self-rendered background for command tools, `apply_patch`, `image_gen.imagegen`, and `web.run`. `status` uses Pi's pending/success/error backgrounds; `none` keeps the custom layout transparent.                                             |
-| `shellTool`             | `unified_exec`, `shell_command`                       | `unified_exec` | Selects the command surface on `openai-codex` models. The selected Codex command surface replaces Pi `bash` only when `bash` was active.                                                                                                                          |
-| `applyPatch`            | boolean                                               | `true`         | On selected `openai-codex` models, uses the extension's `apply_patch` tool instead of Pi's active `edit` and `write` tools. Other providers always use their normal Pi tool set.                                                                                  |
-| `applyPatchDebug`       | boolean                                               | `false`        | Shows the exact model-facing tool result while a completed `apply_patch` result is collapsed. Expanded results continue to show the normal visual summary and complete diffs.                                                                                     |
-| `applyPatchDiagnostics` | boolean                                               | `false`        | Persists failed patch requests with pre-execution text snapshots or binary metadata for every instruction, outcomes, and trace identifiers. See [`apply_patch`](#apply_patch) for storage and sensitivity details.                                                |
-| `imageGeneration`       | boolean                                               | `true`         | Enables the extension-owned `image_gen.imagegen` tool on selected `openai-codex` models.                                                                                                                                                                          |
-| `imageDetail`           | `auto`, `low`, `high`, `original`                     | `auto`         | Sets `input_image.detail` when an image tool result is sent back to the model. It does not change `gpt-image-2` generation quality.                                                                                                                               |
-| `webRun`                | boolean                                               | `false`        | Enables the extension-owned `web.run` tool on selected `openai-codex` models. When active, it replaces hosted `web_search` in the Responses tool list.                                                                                                            |
-| `autoCompactAtPercent`  | number greater than `0` and at most `100`, or `null`  | unset          | Adds provider-boundary compaction independently of Pi's normal reserve-token threshold. Mid-response boundaries require Pi auto-compaction. A project value of `null` disables a global percentage threshold.                                                     |
-| `webSearch`             | `disabled`, `cached`, `indexed`, `live`               | `disabled`     | Controls hosted search and standalone-search external access. `disabled` removes hosted search but leaves an independently enabled `web.run` in cached-only mode; `indexed` prefers indexed content; `live` permits live external access.                         |
-| `textVerbosity`         | `low`, `medium`, `high`                               | `low`          | Sets Responses API `text.verbosity`.                                                                                                                                                                                                                              |
-| `reasoningSummary`      | `auto`, `concise`, `detailed`, `off`                  | `auto`         | Sets `reasoning.summary` when reasoning is enabled; `off` omits the summary parameter.                                                                                                                                                                            |
+| Setting                 | Values                                                | Default        | Behavior                                                                                                                                                                                                                                                                                                            |
+| ----------------------- | ----------------------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `speed`                 | `standard`, `fast`, `ultrafast`                       | `standard`     | The default speed. Adds `service_tier: "priority"` (`fast`) or `service_tier: "ultrafast"` (`ultrafast`) to requests whose model offers the tier on its route, while retaining the selected provider and model. See [Speed](#speed).                                                                                |
+| `speedByModel`          | object of model id to `standard`, `fast`, `ultrafast` | `{}`           | Replaces the default speed for each listed model. Only JSON files set it. A project entry replaces the global entry for the same model. See [Speed](#speed).                                                                                                                                                        |
+| `responsesLite`         | boolean                                               | `false`        | Uses Codex's Responses Lite input envelope on supported `openai-codex` models when enabled. By default, those models use ordinary Responses instructions and tools. OpenAI API requests never use it.                                                                                                               |
+| `toolBackground`        | `subtle`, `status`, `none`                            | `subtle`       | Controls the shared self-rendered background for command tools, `apply_patch`, `image_gen.imagegen`, and `web.run`. `status` uses Pi's pending/success/error backgrounds; `none` keeps the custom layout transparent.                                                                                               |
+| `shellTool`             | `unified_exec`, `shell_command`                       | `unified_exec` | Selects the command surface on supported models. The selected Codex command surface replaces Pi `bash` only when `bash` was active.                                                                                                                                                                                 |
+| `applyPatch`            | boolean                                               | `true`         | On selected supported models, uses the extension's `apply_patch` tool instead of Pi's active `edit` and `write` tools. Other providers always use their normal Pi tool set.                                                                                                                                         |
+| `applyPatchDebug`       | boolean                                               | `false`        | Shows the exact model-facing tool result while a completed `apply_patch` result is collapsed. Expanded results continue to show the normal visual summary and complete diffs.                                                                                                                                       |
+| `applyPatchDiagnostics` | boolean                                               | `false`        | Persists failed patch requests with pre-execution text snapshots or binary metadata for every instruction, outcomes, and trace identifiers. See [`apply_patch`](#apply_patch) for storage and sensitivity details.                                                                                                  |
+| `imageGeneration`       | boolean                                               | `true`         | Enables the extension-owned `image_gen.imagegen` tool on selected supported models.                                                                                                                                                                                                                                 |
+| `imageDetail`           | `auto`, `low`, `high`, `original`                     | `auto`         | Sets `input_image.detail` when an image tool result is sent back to the model. It does not change `gpt-image-2` generation quality.                                                                                                                                                                                 |
+| `webRun`                | boolean                                               | `false`        | Enables the extension-owned `web.run` tool on selected supported models. When active, it replaces hosted `web_search` in the Responses tool list.                                                                                                                                                                   |
+| `autoCompactAtPercent`  | number greater than `0` and at most `100`, or `null`  | unset          | Adds provider-boundary compaction independently of Pi's normal reserve-token threshold. Mid-response boundaries require Pi auto-compaction. A project value of `null` disables a global percentage threshold.                                                                                                       |
+| `webSearch`             | `disabled`, `cached`, `indexed`, `live`               | `disabled`     | Controls hosted search and standalone-search external access. `disabled` removes hosted search but leaves an independently enabled `web.run` in cached-only mode; `indexed` prefers indexed content, except in hosted search on the OpenAI API, where it searches like `live`; `live` permits live external access. |
+| `textVerbosity`         | `low`, `medium`, `high`                               | `low`          | Sets Responses API `text.verbosity`.                                                                                                                                                                                                                                                                                |
+| `reasoningSummary`      | `auto`, `concise`, `detailed`, `off`                  | `auto`         | Sets `reasoning.summary` when reasoning is enabled; `off` omits the summary parameter.                                                                                                                                                                                                                              |
 
 Responses Lite supports exactly `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`,
 `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-6.1-sol`, `gpt-6.1-terra`, `gpt-6.2-sol`, and
@@ -390,14 +449,14 @@ pi
 
 ## Command tools
 
-On an `openai-codex` model, `shellTool` selects exactly one command surface:
+On a supported model, `shellTool` selects exactly one command surface:
 
 - `unified_exec` activates `exec_command` and `write_stdin` and is the default.
 - `shell_command` activates the legacy one-shot command tool.
 
 The extension replaces `bash` only when it was active before the Codex command
 surface was selected. It therefore preserves sessions started with restricted
-tool lists such as `--no-tools`. Switching away from an `openai-codex` model
+tool lists such as `--no-tools`. Switching away from a supported model
 restores the previously active `bash` tool. Selecting `shell_command`, or
 switching models, also terminates persistent unified-exec sessions.
 
@@ -451,7 +510,7 @@ recovery and unsummarized context resets, implementation options, and trade-offs
 That proposal does not change this package's runtime or its package-wide
 compatibility baseline.
 
-The extension handles native compaction for `openai-codex`. It follows the Codex v2 flow:
+The extension handles native compaction for supported models on both routes. It follows the Codex v2 flow, which the OpenAI API accepts unchanged:
 
 1. Send normal Responses history followed by `{ "type": "compaction_trigger" }`.
 2. Validate the returned opaque `compaction` item.
@@ -496,11 +555,11 @@ Diagnostics intentionally retain exact request, cache-affinity, response, accoun
 
 Any model switch is rejected while the active branch contains a native Codex checkpoint because checkpoints are model-specific. Navigate to a branch before the checkpoint or start a new session before switching. Changing the speed does not change the model id or invalidate the checkpoint.
 
-Native compaction fails closed for Codex models: a failed compaction is cancelled instead of silently replacing the opaque state with a local text summary. Other providers continue to use Pi's default compaction behavior. `/tree` branch summarization is intentionally not intercepted.
+Native compaction fails closed for supported models: a failed compaction is cancelled instead of silently replacing the opaque state with a local text summary. Other providers continue to use Pi's default compaction behavior. `/tree` branch summarization is intentionally not intercepted.
 
 Pi reports a cancelled compaction only as "Compaction cancelled". The extension shows the full failure as an error notification and publishes a short reason on the shared `pi.events` channel `compaction:cancelled` as `{ source: "pi-openai-codex-compat", reason }`, such as "OpenAI Codex native compaction failed (HTTP 400, context_length_exceeded). History was preserved." Provider error messages, WebSocket close reasons, and JSON parser errors can quote provider text, so the published reason names only the HTTP status, error code, WebSocket close code, or an invalid response. Aborted compactions publish nothing. An extension that requested the compaction, such as [`pi-compact-assistant`](https://github.com/2h2d-co/pi-compact-assistant), can pass the reason on to the model.
 
-When the active branch has no native Codex checkpoint, Pi model switching remains available. Switching to another provider within a session works only while `imageGeneration` and `webRun` are both off. Image generation is on by default. Once a Codex model has declared `image_gen.imagegen` or `web.run`, the dotted name stays in the session's tool history, and providers such as Anthropic refuse every later request in that session. Selecting a provider other than `openai-codex` disables the extension-owned Codex tools, restores the Pi `edit` and `write` tools that `apply_patch` suppressed, restores a replaced Pi `bash` tool, and terminates persistent unified-exec sessions. Switching back to an `openai-codex` model reapplies the current session settings.
+When the active branch has no native Codex checkpoint, Pi model switching remains available. Switching to another provider within a session works only while `imageGeneration` and `webRun` are both off. Image generation is on by default. Once a Codex model has declared `image_gen.imagegen` or `web.run`, the dotted name stays in the session's tool history, and providers such as Anthropic refuse every later request in that session. Selecting a model the package does not support disables the extension-owned Codex tools, restores the Pi `edit` and `write` tools that `apply_patch` suppressed, restores a replaced Pi `bash` tool, and terminates persistent unified-exec sessions. Switching back to a supported model reapplies the current session settings.
 
 ## `apply_patch`
 
@@ -515,7 +574,7 @@ The package registers an `apply_patch` tool using the Codex patch format:
 *** End Patch
 ```
 
-While `applyPatch` is enabled and an `openai-codex` model is selected, the extension temporarily disables Pi's active `edit` and `write` tools. Turning the setting off or selecting another provider restores only the tools that were active before `apply_patch` replaced them.
+While `applyPatch` is enabled and a supported model is selected, the extension temporarily disables Pi's active `edit` and `write` tools. Turning the setting off or selecting another provider restores only the tools that were active before `apply_patch` replaced them.
 
 Supported operations:
 
@@ -665,7 +724,7 @@ The package registers the dotted Pi tool name `image_gen.imagegen` and serialize
 }
 ```
 
-The tool generates new images with `gpt-image-2` or edits up to five local/recent conversation images. Local edit inputs must use absolute paths and are read directly with the Pi process's filesystem permissions. PNG, JPEG, GIF, and WebP edit inputs are accepted. Generated PNGs are returned to Pi as image tool content and stored without overwriting existing files under:
+The tool generates new images with `gpt-image-2` or edits up to five local/recent conversation images. Requests go to the Codex Images endpoints with the Codex login, or to the OpenAI API's `/v1/images/generations` and `/v1/images/edits` with the API key. Local edit inputs must use absolute paths and are read directly with the Pi process's filesystem permissions. PNG, JPEG, GIF, and WebP edit inputs are accepted. Generated PNGs are returned to Pi as image tool content and stored without overwriting existing files under:
 
 ```text
 ~/.pi/agent/generated_images/<session-id>/<call-id>.png
@@ -685,7 +744,7 @@ The TUI shows a compact generation/edit summary and saved artifact path instead 
 
 ## `web.run`
 
-The package registers the dotted Pi tool name `web.run` and serializes it as a native Responses API `web` namespace. Calls are executed through `codex/alpha/search`. Like Codex, successful model-facing output is the unmodified plaintext `output` wrapped in a single `input_text` content item:
+The package registers the dotted Pi tool name `web.run` and serializes it as a native Responses API `web` namespace. Calls are executed through `codex/alpha/search` with the Codex login, or through the OpenAI API's `/v1/alpha/search` with the API key. Like Codex, successful model-facing output is the unmodified plaintext `output` wrapped in a single `input_text` content item:
 
 ```json
 {
@@ -731,24 +790,25 @@ npm run pack:dry
 
 `mise run check` runs the linters, formatters, type checks, and the offline
 test suite; `npm test` runs only the offline suite. `npm test` and
-`npm run test:live:codex` remove an inherited `PI_PACKAGE_DIR` from their test
+`npm run test:live` remove an inherited `PI_PACKAGE_DIR` from their test
 processes, so tests that load Pi in-process read this repository's Pi
 resources. Ordinary `pi` launches are unaffected. Offline tests also exercise
 `scripts/release.ts` with every child process mocked: they never run Git, npm,
 or provider calls.
 
-Run the credentialed Pi/Codex integration tests separately. They load the real
-extension into headless Pi sessions, use the real WebSocket service, and ask
+Run the credentialed integration tests separately. They load the real
+extension into headless Pi sessions, use the real WebSocket services, and ask
 the model to report all prior history markers after each text and tool
-continuation:
+continuation. Pass `codex` or `platform` to run one route:
 
 ```bash
-npm run test:live:codex
+npm run test:live
+npm run test:live -- platform
 ```
 
 `scripts/test-live.ts` first runs the offline packaged terminal tests. It then
-obtains the local Codex bearer token through the repository Pi and runs the
-tests with `gpt-6.2-sol` and `gpt-6.2-astra` at medium reasoning effort. It also
+obtains the local Codex bearer token and the OpenAI API key through the repository Pi and runs the
+Codex tests with `gpt-6.2-sol` and `gpt-6.2-astra` at medium reasoning effort. It also
 packs the extension and loads that archive through the shipped Pi CLI. Ordinary
 Responses and Responses Lite tests exercise tool calls, prompt reload, native
 compaction, and persisted-session resume against Codex.
@@ -770,6 +830,14 @@ execution and checks that Pi's metadata-free error retains its tool box.
 Six additional CLI cases replay grammar-tool history with `gpt-6.2-sol` in both
 response formats. They cover foreign-provider history, different-model history,
 and calls previously recorded as function calls.
+The OpenAI API tests run on `openai/gpt-6.2-sol` and `openai/gpt-6.2-astra` with the stored API
+key. On both models they check text history over a continued WebSocket with prewarming,
+`apply_patch` and `exec_command` edits of a real file, and Standard, Fast, and Ultrafast requests,
+whose reported tier must match and set the price, and whose Ultrafast reply must generate at least
+twice as fast as Standard. On `gpt-6.2-sol` they check native compaction and a resume from its
+checkpoint, `image_gen.imagegen` through the Images API, `web.run` through `/v1/alpha/search`, and
+a hosted `web_search` added after a client tool call. The packaged CLI runs the transcript
+lifecycle on both models through the OpenAI API too.
 Test credentials stay in memory and child-process environments. Test sessions
 and configuration are isolated from the user's agent directory.
 
@@ -819,7 +887,7 @@ The release command runs these steps in order:
    only those two files.
 3. Check out the staged index into a temporary directory, run
    `npm ci --ignore-scripts` and `npm pack` there, validate the package
-   identity, file list, and manifest, then run `npm run test:live:codex` in
+   identity, file list, and manifest, then run `npm run test:live` in
    the repository with `PI_CODEX_PACKAGE_ARCHIVE` set to that archive. This is
    the exact archive release gate: the live CLI tests load that archive and
    nothing else. A live process that cannot start, a nonzero exit, or a failed

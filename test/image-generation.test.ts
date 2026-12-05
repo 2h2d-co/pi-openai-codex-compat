@@ -21,6 +21,7 @@ import type { CodexToolExecutionContext } from "../extensions/openai-codex-compa
 import { isString } from "../extensions/openai-codex-compat/value-contracts.ts";
 import { keyHints } from "./support/key-hints.ts";
 import { testTheme } from "./support/test-theme.ts";
+import { routeRegistry } from "./support/route-registry.ts";
 
 const GENERATED_PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
@@ -183,6 +184,7 @@ test("executes generation and recent-image edits through Codex Images", async (t
       getBranch: () => branch,
     },
     modelRegistry: {
+      ...routeRegistry(),
       getApiKeyAndHeaders: async () => ({
         ok: true,
         apiKey: "token",

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Api, AssistantMessage, Model } from "@earendil-works/pi-ai";
-import { CODEX_API, CODEX_PROVIDER } from "./codex-identifiers.ts";
+import { compatRoute, type CompatRoute } from "./compat-route.ts";
 import { isNonNullObject } from "./value-contracts.ts";
 import { selectedRegistryModel } from "./model-context.ts";
 
@@ -15,6 +15,8 @@ export type OutputLimitContinuationContext = {
   hasPendingMessages: () => boolean;
   isIdle: () => boolean;
   model: Model<Api> | undefined;
+  /** The route of the selected model, or `undefined` when the package does not support it. */
+  route: CompatRoute | undefined;
   sessionManager: Pick<ExtensionContext["sessionManager"], "getBranch" | "getSessionId">;
 };
 
@@ -60,10 +62,12 @@ export type OutputLimitContinuationApi = {
 
 export function outputLimitContinuationApi(pi: ExtensionAPI): OutputLimitContinuationApi {
   const context = (ctx: ExtensionContext): OutputLimitContinuationContext => {
+    const model = selectedRegistryModel(ctx);
     return {
       hasPendingMessages: () => ctx.hasPendingMessages(),
       isIdle: () => ctx.isIdle(),
-      model: selectedRegistryModel(ctx),
+      model,
+      route: compatRoute(model, ctx.modelRegistry),
       sessionManager: ctx.sessionManager,
     };
   };
@@ -95,10 +99,6 @@ type PendingRecovery = {
   cancelled: boolean;
 };
 
-function isSelectedCodexModel(model: Model<Api> | undefined): boolean {
-  return model?.provider === CODEX_PROVIDER && model.api === CODEX_API;
-}
-
 function lastAssistant(messages: readonly unknown[]): AssistantMessage | undefined {
   return messages.findLast(
     (message): message is AssistantMessage =>
@@ -106,12 +106,14 @@ function lastAssistant(messages: readonly unknown[]): AssistantMessage | undefin
   );
 }
 
+/** A reply of the selected model that this package's provider cut off at its output limit. */
 function recoverableOutputLimit(
   assistant: AssistantMessage | undefined,
+  model: Model<Api>,
 ): assistant is AssistantMessage {
   return (
-    assistant?.provider === CODEX_PROVIDER &&
-    assistant.api === CODEX_API &&
+    assistant?.provider === model.provider &&
+    assistant.api === model.api &&
     assistant.stopReason === "length" &&
     assistant.rawStopReason === OUTPUT_LIMIT_RAW_STOP_REASON
   );
@@ -146,13 +148,14 @@ export default function registerOutputLimitContinuation(pi: OutputLimitContinuat
   // compaction is installed before the continuation starts.
   pi.onAgentEnd((event, ctx) => {
     const sessionId = ctx.sessionManager.getSessionId();
-    if (!isSelectedCodexModel(ctx.model) || ctx.hasPendingMessages()) {
+    const model = ctx.model;
+    if (!model || ctx.route === undefined || ctx.hasPendingMessages()) {
       pendingRecoveries.delete(sessionId);
       return;
     }
 
     const assistant = lastAssistant(event.messages);
-    if (!recoverableOutputLimit(assistant)) {
+    if (!recoverableOutputLimit(assistant, model)) {
       pendingRecoveries.delete(sessionId);
       return;
     }

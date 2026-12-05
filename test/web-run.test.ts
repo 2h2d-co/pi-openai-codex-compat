@@ -19,6 +19,7 @@ import type { CodexToolExecutionContext } from "../extensions/openai-codex-compa
 import type { WebRunCommands } from "../extensions/openai-codex-compat/web-run-schema.ts";
 import { keyHints } from "./support/key-hints.ts";
 import { testTheme } from "./support/test-theme.ts";
+import { routeRegistry } from "./support/route-registry.ts";
 
 const ANSI_SEQUENCE_PATTERN = new RegExp(String.raw`\u001b\[[0-?]*[ -/]*[@-~]`, "gu");
 
@@ -202,6 +203,7 @@ test("registers the complete reserved web.run schema and executes alpha/search",
       getBranch: () => branch,
     },
     modelRegistry: {
+      ...routeRegistry(),
       getApiKeyAndHeaders: async () => ({
         ok: true,
         apiKey: "token",

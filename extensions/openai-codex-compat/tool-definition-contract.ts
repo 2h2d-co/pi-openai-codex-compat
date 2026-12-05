@@ -23,6 +23,9 @@ export type ToolDefinitionWithContext<TParams extends TSchema, TDetails, TState,
 
 export type CodexToolExecutionContext = ConfigContext & {
   model: Model<Api> | undefined;
-  modelRegistry: Pick<ExtensionContext["modelRegistry"], "getApiKeyAndHeaders">;
+  modelRegistry: Pick<
+    ExtensionContext["modelRegistry"],
+    "find" | "getApiKeyAndHeaders" | "isUsingOAuth"
+  >;
   sessionManager: Pick<ExtensionContext["sessionManager"], "getBranch" | "getSessionId">;
 };

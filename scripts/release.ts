@@ -177,7 +177,7 @@ async function buildPackageFromIndex(releaseVersion: string, verifyLive = false)
 
     const archive = join(output, result.filename);
     if (verifyLive) {
-      npm(["run", "test:live:codex"], root, { PI_CODEX_PACKAGE_ARCHIVE: archive });
+      npm(["run", "test:live"], root, { PI_CODEX_PACKAGE_ARCHIVE: archive });
     }
     const contents = await readFile(archive);
     return createHash("sha256").update(contents).digest("hex");

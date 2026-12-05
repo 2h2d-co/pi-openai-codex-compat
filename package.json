@@ -1,7 +1,7 @@
 {
   "name": "pi-openai-codex-compat",
   "version": "0.0.40",
-  "description": "OpenAI Codex compatibility for Pi with native compaction, Fast and Ultrafast speeds, and Codex-optimized capabilities",
+  "description": "OpenAI Codex compatibility for Pi on OpenAI Codex and the OpenAI API, with native compaction, Fast and Ultrafast speeds, and Codex-optimized capabilities",
   "keywords": [
     "pi-package"
   ],
@@ -35,7 +35,7 @@
   "type": "module",
   "scripts": {
     "test": "env -u PI_PACKAGE_DIR node --test --test-concurrency=4 test/*.test.ts",
-    "test:live:codex": "node scripts/test-live.ts",
+    "test:live": "node scripts/test-live.ts",
     "pack:dry": "npm pack --dry-run --allow-directory=all",
     "release": "node scripts/release.ts",
     "fmt": "oxfmt",

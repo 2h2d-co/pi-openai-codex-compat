@@ -1,6 +1,7 @@
 import { hasApi, type Api, type Model } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { CODEX_API, CODEX_PROVIDER } from "./codex-identifiers.ts";
+import { compatRoute, type CompatRoute } from "./compat-route.ts";
 import type { CodexCompatConfig, WebSearchMode } from "./config.ts";
 import { resolveFileConfig, type ConfigResolver } from "./config-context.ts";
 import { isObject, type JsonRecord } from "./codex-protocol.ts";
@@ -33,12 +34,17 @@ function isWebRunNamespace(value: unknown): boolean {
   );
 }
 
-function webSearchTool(mode: Exclude<WebSearchMode, "disabled">, images: boolean): JsonRecord {
+function webSearchTool(
+  mode: Exclude<WebSearchMode, "disabled">,
+  images: boolean,
+  route: CompatRoute,
+): JsonRecord {
   const tool: JsonRecord = {
     type: "web_search",
     external_web_access: mode !== "cached",
   };
-  if (mode === "indexed") tool["indexed_web_access"] = true;
+  // The OpenAI API rejects `indexed_web_access`, so its indexed mode searches like live.
+  if (mode === "indexed" && route === "codex") tool["indexed_web_access"] = true;
   if (images) tool["search_content_types"] = ["text", "image"];
   return tool;
 }
@@ -46,7 +52,7 @@ function webSearchTool(mode: Exclude<WebSearchMode, "disabled">, images: boolean
 export function applyCodexRequestOptions(
   payload: JsonRecord,
   config: CodexCompatConfig,
-  options: { modelId: string; supportsImageSearch: boolean },
+  options: { modelId: string; supportsImageSearch: boolean; route?: CompatRoute },
 ): JsonRecord {
   const result = structuredClone(payload);
 
@@ -76,7 +82,7 @@ export function applyCodexRequestOptions(
   } else {
     result.tools = [
       ...toolsWithoutSearch,
-      webSearchTool(config.webSearch, options.supportsImageSearch),
+      webSearchTool(config.webSearch, options.supportsImageSearch, options.route ?? "codex"),
     ];
   }
 
@@ -89,12 +95,14 @@ export default function registerCodexRequestOptions(
 ): void {
   pi.on("before_provider_request", (event, ctx) => {
     const model = selectedRegistryModel(ctx);
-    if (!isCodexModel(model) || !isObject(event.payload)) return undefined;
+    const route = compatRoute(model, ctx.modelRegistry);
+    if (!model || !route || !isObject(event.payload)) return undefined;
 
     const config = resolveConfig(ctx);
     return applyCodexRequestOptions(event.payload, config, {
       modelId: model.id,
       supportsImageSearch: model.input.includes("image"),
+      route,
     });
   });
 }

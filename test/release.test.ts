@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const releaseScript = join(root, "scripts/release.ts");
-const liveCommand = "npm synthetic-npm run test:live:codex";
+const liveCommand = "npm synthetic-npm run test:live";
 const version = "0.0.14"; // Has a CHANGELOG.md section; every Git and npm call is mocked.
 const candidate = "synthetic release archive";
 const digest = createHash("sha256").update(candidate).digest("hex");
@@ -232,7 +232,7 @@ test("release validates the exact archive live once before signing and tagging",
 
 test("release stops before signing when live validation exits nonzero", async (t) => {
   const { observed, failure } = await runRelease(t, { live: 1 });
-  assertFailure(failure, /synthetic-npm run test:live:codex exited with 1/);
+  assertFailure(failure, /synthetic-npm run test:live exited with 1/);
   assert.equal(observed.liveRuns.length, 1);
   assert.equal(observed.liveRuns[0]?.archiveContents, candidate);
   assert.equal(observed.committed, false);

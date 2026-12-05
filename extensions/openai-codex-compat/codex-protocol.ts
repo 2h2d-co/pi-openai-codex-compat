@@ -10,6 +10,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { Value } from "typebox/value";
 import { errorFromThrown } from "./error-from-thrown.ts";
+import { requestRoute } from "./compat-route.ts";
 import {
   RESPONSES_COMPACTION_ITEM_SCHEMA,
   RESPONSES_INPUT_ITEM_SCHEMA,
@@ -572,7 +573,7 @@ async function readCompactionStream(
 export function responseUsage(
   model: Model<Api>,
   value: unknown,
-  serviceTier: SpeedServiceTier | undefined,
+  serviceTier: string | undefined,
   timestamp: number,
 ): Usage | undefined {
   if (!isObject(value)) return undefined;
@@ -607,6 +608,7 @@ export async function collectRemoteCompaction(
   const compacted: ResponsesCompactionItem[] = [];
   let finished = false;
   let usageValue: unknown;
+  let responseTier: string | undefined;
 
   for await (const event of events) {
     if (
@@ -619,6 +621,7 @@ export async function collectRemoteCompaction(
       finished = true;
       if (isObject(event.response)) {
         usageValue = event.response.usage;
+        if (isString(event.response["service_tier"])) responseTier = event.response["service_tier"];
         if (Array.isArray(event.response["output"])) {
           for (const item of event.response["output"]) {
             if (
@@ -651,7 +654,10 @@ export async function collectRemoteCompaction(
     throw new Error("Codex compaction output did not contain encrypted_content.");
   }
 
-  const usage = responseUsage(accountingModel, usageValue, serviceTier, startedAt);
+  // The OpenAI API reports the tier that served the request; Codex echoes `default`.
+  const pricedTier =
+    requestRoute(accountingModel) === "platform" ? (responseTier ?? serviceTier) : serviceTier;
+  const usage = responseUsage(accountingModel, usageValue, pricedTier, startedAt);
   const result: RemoteCompactionResponse = { item: compactionItem };
   if (usage) result.usage = usage;
   return result;
