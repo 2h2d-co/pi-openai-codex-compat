@@ -1,6 +1,6 @@
 import type { KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
 import {
-  decodeKittyPrintable,
+  decodePrintableKey,
   Input,
   Key,
   matchesKey,
@@ -25,7 +25,7 @@ import {
 } from "./settings-store.ts";
 type MenuFocus = "search" | "results" | "actions";
 function isSearchText(data: string): boolean {
-  if (decodeKittyPrintable(data) !== undefined || data.includes("\u001b[200~")) return true;
+  if (decodePrintableKey(data) !== undefined || data.includes("\u001b[200~")) return true;
   for (let index = 0; index < data.length; index++) {
     const code = data.charCodeAt(index);
     if (code < 32 || code === 127 || (code >= 128 && code <= 159)) return false;

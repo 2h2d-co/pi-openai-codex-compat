@@ -6,6 +6,10 @@
 
 - Require Pi `>=1.8.0 <1.9.0`.
 
+### Fixed
+
+- In `/codex-settings`, typing a shifted character such as an uppercase letter or `:` while the settings list has focus now starts a search. Terminals without the Kitty keyboard protocol, such as xterm, tmux, the VS Code terminal, GNOME Terminal, and Apple Terminal, send these keys as xterm `modifyOtherKeys` sequences, which the menu ignored.
+
 ## 0.0.39 - 2026-11-28
 
 ### Fixed
