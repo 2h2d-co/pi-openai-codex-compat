@@ -2,9 +2,11 @@
 
 ## Unreleased
 
+## 0.0.41 - 2026-12-05
+
 ### Added
 
-- Serve Pi's `openai` provider with an OpenAI API key. The models that OpenAI Codex also serves, such as `openai/gpt-6.2-sol` and `openai/gpt-6.2-astra`, now use this package's WebSocket transport with prewarming and `previous_response_id` continuation, native compaction, command tools, `apply_patch`, `image_gen.imagegen`, `web.run`, hosted web search, and the Fast and Ultrafast speeds through `api.openai.com`. Pi's own adapter keeps every other `openai` model and Sign in with ChatGPT. Responses Lite stays a Codex option. See [OpenAI API](README.md#openai-api).
+- Serve Pi's `openai` provider with an OpenAI API key. The models that OpenAI Codex also serves, such as `openai/gpt-6.2-sol` and `openai/gpt-6.2-astra`, now use this package's WebSocket transport with prewarming and `previous_response_id` continuation, native compaction, command tools, `apply_patch`, `image_gen.imagegen`, `web.run`, hosted web search, and the Fast and Ultrafast speeds through `api.openai.com`. Pi's own adapter keeps every other `openai` model and Sign in with ChatGPT. Responses Lite stays a Codex option. See [OpenAI API](https://github.com/2h2d-co/pi-openai-codex-compat#openai-api).
 
 ## 0.0.40 - 2026-12-05
 
