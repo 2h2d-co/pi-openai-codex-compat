@@ -273,8 +273,8 @@ export class SemanticPlanner {
           }
         }
       }
-      // oxlint-disable-next-line preserve-caught-error -- Filesystem spelling discovery is best-effort; known planner identities remain the authoritative fallback.
     } catch {
+      // Filesystem spelling discovery is best-effort; known planner identities remain the authoritative fallback.
       for (const [knownPath, knownKey] of this.pathKeys) {
         const knownParent = await realpathWithMissingTail(dirname(knownPath));
         if (
@@ -469,8 +469,8 @@ export class SemanticPlanner {
       const text = UTF8_DECODER.decode(bytes);
       entry.content.value = { bytes, text };
       return text;
-      // oxlint-disable-next-line preserve-caught-error -- Previous content is optional result metadata; an unreadable or non-text entry must not block replacement.
     } catch {
+      // Previous content is optional result metadata; an unreadable or non-text entry must not block replacement.
       return undefined;
     }
   }
@@ -839,8 +839,8 @@ export class SemanticPlanner {
           this.addNoChangeCheckpoint(instructionIndex);
           return;
         }
-        // oxlint-disable-next-line preserve-caught-error -- This no-op probe is optional; execution can still replace the entry and records that the resulting details are inexact.
       } catch {
+        // This no-op probe is optional; execution can still replace the entry and records that the resulting details are inexact.
         this.exact = false;
       }
     }

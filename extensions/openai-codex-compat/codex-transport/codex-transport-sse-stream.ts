@@ -35,7 +35,9 @@ async function cancelReaderBestEffort(
 ): Promise<void> {
   try {
     await reader.cancel();
-  } catch {} // oxlint-disable-line preserve-caught-error -- Reader cancellation is best-effort cleanup and must not replace the stream's completion or primary failure.
+  } catch {
+    // Reader cancellation is best-effort cleanup and must not replace the stream's completion or primary failure.
+  }
 }
 
 export async function* parseSse(
@@ -109,7 +111,9 @@ export async function* parseSse(
     await cancelReaderBestEffort(reader);
     try {
       reader.releaseLock();
-    } catch {} // oxlint-disable-line preserve-caught-error -- Reader cleanup must not replace the stream's completion or primary failure.
+    } catch {
+      // Reader cleanup must not replace the stream's completion or primary failure.
+    }
   }
 }
 
