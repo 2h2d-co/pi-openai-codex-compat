@@ -34,9 +34,9 @@ jobs:
           ref: ${{ github.sha }}
 
       - name: Set up Node.js and npm
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
-          version: "2026.11.16"
+          version: "2026.12.1"
           install_args: --locked
           cache: false
 
@@ -143,7 +143,7 @@ jobs:
           ref: ${{ github.sha }}
 
       - name: Set up npm publishing client
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # Node.js 26.15.0 bundles npm 11.21.3, which this job uses as the publishing
           # client instead of the Mise-pinned project npm that the build and release
@@ -369,9 +369,9 @@ jobs:
           ref: ${{ github.sha }}
 
       - name: Set up Node.js and npm
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
-          version: "2026.11.16"
+          version: "2026.12.1"
           install_args: --locked
           cache: false
 
