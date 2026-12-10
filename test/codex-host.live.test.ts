@@ -675,8 +675,14 @@ for (const codemode of ["on", "only"] as const) {
         label: "Lookup",
         description: "Look up a stored value by key.",
         parameters: Type.Object({ key: Type.String() }),
+        // An output schema makes codemode `on` mode append the script call to the description.
+        outputSchema: Type.Object({ value: Type.String() }),
         async execute() {
-          return { content: [{ type: "text", text: "unused" }], details: {} };
+          return {
+            content: [{ type: "text", text: "unused" }],
+            structuredContent: { value: "unused" },
+            details: {},
+          };
         },
       });
       const session = await createLivePiHost(t, "text", "gpt-6.2-sol", [lookup], { codemode });
@@ -702,7 +708,7 @@ for (const codemode of ["on", "only"] as const) {
       if (codemode === "on") {
         assert.match(
           requireString(lookupDeclaration?.["description"], "lookup_value description"),
-          /Codemode: `tools.lookup_value\(args\)` resolves to a string/,
+          /Codemode: `tools.lookup_value\(args\)` resolves to `\{ value \}`\./,
         );
       } else {
         assert.equal(lookupDeclaration, undefined);

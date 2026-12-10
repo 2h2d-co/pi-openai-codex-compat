@@ -423,7 +423,13 @@ for (const mode of ["on", "only"] as const) {
       label: "Report",
       description: "Report a value.",
       parameters: Type.Object({ value: Type.String() }),
-      execute,
+      // An output schema makes codemode `on` mode append the script call to the description.
+      outputSchema: Type.Object({ value: Type.String() }),
+      execute: async () => ({
+        content: [{ type: "text" as const, text: "ok" }],
+        structuredContent: { value: "ok" },
+        details: {},
+      }),
     });
     const handoff = defineTool({
       name: "handoff",
@@ -480,7 +486,7 @@ for (const mode of ["on", "only"] as const) {
     if (mode === "on") {
       assert.match(
         requireString(reportTool?.["description"], "report description"),
-        /Codemode: `tools.report\(args\)` resolves to a string/,
+        /Codemode: `tools.report\(args\)` resolves to `\{ value \}`\./,
       );
     } else {
       assert.equal(reportTool, undefined);
