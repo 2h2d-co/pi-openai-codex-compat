@@ -5,7 +5,7 @@ locked = true
 minimum_release_age = "7d"
 
 [tools]
-node = "22.23.5"
+node = "22.24.0"
 npm = "11.21.3"
 hk = { version = "2.15.0", workflow = "release.yml", postinstall = "hk install --mise" }
 betterleaks = "1.10.1"
