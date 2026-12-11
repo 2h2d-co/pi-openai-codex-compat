@@ -268,10 +268,12 @@ test("Pi executes done calls and preserves current instructions across reload an
   );
   assert.equal(assistants[0]?.content.filter((block) => block.type === "toolCall").length, 1);
 
-  const originalPrompt = `${systemPrompt}\n\n<cwd>\n${cwd}\n</cwd>`;
+  // Pi names the request's model in its own section before the working directory.
+  const modelSection = `<model>\nYou are powered by the model ${model.name} (id: ${model.id}, provider: ${model.provider}).\n</model>`;
+  const originalPrompt = `${systemPrompt}\n\n${modelSection}\n\n<cwd>\n${cwd}\n</cwd>`;
   assert.equal(requests[0]?.instructions, originalPrompt);
   systemPrompt = "Use the reloaded instructions.";
-  const currentPrompt = `${systemPrompt}\n\n<cwd>\n${cwd}\n</cwd>`;
+  const currentPrompt = `${systemPrompt}\n\n${modelSection}\n\n<cwd>\n${cwd}\n</cwd>`;
   const promptUpdate = (request: JsonRecord | undefined) =>
     requireJsonRecords(request?.input).filter(
       (item) =>

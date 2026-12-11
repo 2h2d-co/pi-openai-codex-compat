@@ -21,10 +21,10 @@ test("accepts the installed Pi host", () => {
   assert.doesNotThrow(() => requirePiRuntime(piAi, piCodingAgent, extensionApi));
 });
 
-test("rejects missing host APIs even when package metadata reports Pi 1.9.0", () => {
+test("rejects missing host APIs even when package metadata reports Pi 1.9.1", () => {
   assert.throws(
-    () => requirePiRuntime({ VERSION: "1.9.0" }, piCodingAgent, extensionApi),
-    /requires a running Pi 1\.9\.0 or later runtime.*normalizeContext.*Exit Pi.*\/reload.*PI_PACKAGE_DIR/,
+    () => requirePiRuntime({ VERSION: "1.9.1" }, piCodingAgent, extensionApi),
+    /requires a running Pi 1\.9\.1 or later runtime.*normalizeContext.*Exit Pi.*\/reload.*PI_PACKAGE_DIR/,
   );
   assert.throws(
     () => requirePiRuntime({ ...piAi, normalizeContext: undefined }, piCodingAgent, extensionApi),
@@ -45,7 +45,7 @@ test("rejects a Pi 0.87 host surface that reports a newer version", () => {
   );
 });
 
-test("rejects Pi versions below 1.9.0", () => {
+test("rejects Pi versions below 1.9.1", () => {
   for (const version of [
     "0.87.1",
     "0.99.1",
@@ -63,17 +63,18 @@ test("rejects Pi versions below 1.9.0", () => {
     "1.6.1",
     "1.7.0",
     "1.8.0",
-    "1.9.0-rc.1",
+    "1.9.0",
+    "1.9.1-rc.1",
     "invalid",
     undefined,
   ]) {
     assert.throws(
       () => requirePiRuntime(piAi, { ...piCodingAgent, VERSION: version }, extensionApi),
-      /requires a running Pi 1\.9\.0 or later runtime\. The host reports Pi .*below 1\.9\.0\./,
+      /requires a running Pi 1\.9\.1 or later runtime\. The host reports Pi .*below 1\.9\.1\./,
       String(version),
     );
   }
-  for (const version of ["1.9.0", "1.9.1", "1.10.0"]) {
+  for (const version of ["1.9.1", "1.9.2", "1.10.0"]) {
     assert.doesNotThrow(() =>
       requirePiRuntime(piAi, { ...piCodingAgent, VERSION: version }, extensionApi),
     );

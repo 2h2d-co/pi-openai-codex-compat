@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Require Pi `>=1.9.1 <1.10.0`.
+
 ## 0.0.42 - 2026-12-10
 
 ### Changed
