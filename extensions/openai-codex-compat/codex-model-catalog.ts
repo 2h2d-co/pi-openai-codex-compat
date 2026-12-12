@@ -16,8 +16,10 @@ import { isNumber, isString } from "./value-contracts.ts";
 /**
  * The Codex CLI version that model catalog requests name. The catalog leaves out every model
  * whose `minimal_client_version` is newer, so this must be at least the newest supported model's.
+ * The catalog omitted GPT-6.3 Astra, whose minimum is 0.177.0, at exactly 0.177.0 and listed it
+ * from 0.177.1, so this names a newer Codex CLI release than the minimum.
  */
-export const CODEX_MODEL_CATALOG_CLIENT_VERSION = "0.171.0";
+export const CODEX_MODEL_CATALOG_CLIENT_VERSION = "0.177.3";
 
 /** The agent-directory file that keeps each account's last catalog across Pi processes. */
 export const CODEX_MODEL_CATALOG_FILE = "openai-codex-compat-model-catalog.json";

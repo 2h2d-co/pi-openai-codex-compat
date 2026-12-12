@@ -25,6 +25,7 @@ import {
 } from "../extensions/openai-codex-compat/codex-protocol.ts";
 import { CodexTransport } from "../extensions/openai-codex-compat/codex-transport.ts";
 import { CONFIG_FILE, type CodexCompatConfig } from "../extensions/openai-codex-compat/config.ts";
+import { platformServiceTiers } from "../extensions/openai-codex-compat/service-tier.ts";
 import { isString } from "../extensions/openai-codex-compat/value-contracts.ts";
 import { describeFailure, errorLog } from "./support/error-log.ts";
 import { recordSessionAtEnd } from "./support/codex-usage.ts";
@@ -35,7 +36,7 @@ const LIVE_TEST_ENABLED = process.env["PI_PLATFORM_LIVE_TEST"] === "1";
 const LIVE_TEST_TIMEOUT_MS = 4 * 60 * 1_000;
 const PROVIDER = "openai";
 const API = "openai-responses";
-const MODELS = ["gpt-6.2-sol", "gpt-6.2-astra"] as const;
+const MODELS = ["gpt-6.2-sol", "gpt-6.3-astra"] as const;
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const extensionPath = resolve(rootDir, "extensions/index.ts");
 
@@ -450,19 +451,26 @@ for (const modelId of MODELS) {
     { skip: !LIVE_TEST_ENABLED, timeout: LIVE_TEST_TIMEOUT_MS },
     async (t) => {
       const traffic = observeWebSocketTraffic(t);
+      const notices: string[] = [];
       const values = Array.from({ length: 200 }, (_, index) => `value-${String(index + 1)}`);
       const prompt = values.map((value) => `<history-item>${value}</history-item>`).join("\n");
       const rates: Record<string, number> = {};
+      // The OpenAI API rejects Ultrafast for GPT-6.3 Astra with HTTP 400, so the package sends no
+      // tier and its Ultrafast requests run and are priced at Standard.
+      const offersUltrafast = platformServiceTiers(modelId).has("ultrafast");
       // GPT-6.2 Ultrafast costs 3 times Standard through February 28, 2027, Pacific time.
       const ultrafastMultiplier = Date.now() < Date.parse("2027-03-01T08:00:00Z") ? 3 : 6;
       for (const [speed, serviceTier, multiplier] of [
         ["standard", undefined, 1],
         ["fast", "priority", 2],
-        ["ultrafast", "ultrafast", ultrafastMultiplier],
+        offersUltrafast
+          ? (["ultrafast", "ultrafast", ultrafastMultiplier] as const)
+          : (["ultrafast", undefined, 1] as const),
       ] as const) {
         const servedTiers: string[] = [];
         const session = await createLiveHost(t, modelId, {
           config: { speed },
+          onNotice: (message) => notices.push(message),
           onProviderStreamEvent: (event) => {
             const data = requireJsonRecord(event.data);
             const response = data["response"];
@@ -524,6 +532,15 @@ for (const modelId of MODELS) {
           .map(([speed, rate]) => `${speed} ${rate.toFixed(0)}`)
           .join(", ")} characters per second`,
       );
+      if (!offersUltrafast) {
+        assert.ok(
+          notices.includes(
+            `The OpenAI API does not offer Ultrafast for ${modelId}, so its requests run at Standard speed.`,
+          ),
+          "The missing Ultrafast was announced.",
+        );
+        return;
+      }
       assert.ok(
         ultrafast >= standard * 2,
         `Ultrafast generated ${ultrafast.toFixed(0)} characters per second, Standard ${standard.toFixed(0)}`,

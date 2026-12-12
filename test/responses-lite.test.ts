@@ -26,6 +26,7 @@ test("selects only supported Responses Lite models when enabled", () => {
     "gpt-6.1-terra",
     "gpt-6.2-sol",
     "gpt-6.2-astra",
+    "gpt-6.3-astra",
   ]) {
     assert.equal(usesResponsesLite(modelId), true);
     assert.equal(usesResponsesLite(modelId, false), false);
@@ -47,6 +48,7 @@ for (const modelId of [
   "gpt-6-luna",
   "gpt-6.1-sol",
   "gpt-6.2-sol",
+  "gpt-6.3-astra",
 ]) {
   test(`builds the Responses Lite instruction and tool prefix for ${modelId}`, () => {
     const payload = applyResponsesLite(

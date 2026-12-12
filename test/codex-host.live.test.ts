@@ -441,7 +441,7 @@ async function createLivePiHost(
   return result.session;
 }
 
-for (const modelId of ["gpt-6.2-sol", "gpt-6.2-astra"]) {
+for (const modelId of ["gpt-6.2-sol", "gpt-6.3-astra"]) {
   test(
     `live Pi host ${modelId} preserves text conversation history through Codex`,
     { skip: !LIVE_TEST_ENABLED, timeout: LIVE_TEST_TIMEOUT_MS },
@@ -818,7 +818,7 @@ test(
   },
 );
 
-for (const modelId of ["gpt-6.2-sol", "gpt-6.2-astra"]) {
+for (const modelId of ["gpt-6.2-sol", "gpt-6.3-astra"]) {
   test(
     `live Pi host ${modelId} keeps a request-local system message at its anchor`,
     { skip: !LIVE_TEST_ENABLED, timeout: LIVE_TEST_TIMEOUT_MS },
@@ -942,9 +942,9 @@ test(
 );
 
 // The account's model catalog decides which models get Ultrafast. Every plan with Ultrafast
-// includes GPT-6.2 Sol, so the Sol test requires it. Pro $200 lacks it on GPT-6.2 Astra, whose
-// Ultrafast requests then run and are priced at Standard.
-for (const modelId of ["gpt-6.2-sol", "gpt-6.2-astra"]) {
+// includes GPT-6.2 Sol, so the Sol test requires it. OpenAI offers no Ultrafast for GPT-6.3 Astra,
+// whose Ultrafast requests then run and are priced at Standard.
+for (const modelId of ["gpt-6.2-sol", "gpt-6.3-astra"]) {
   test(
     `live Pi host ${modelId} sends only the speeds the account's catalog lists, and Ultrafast is faster where listed`,
     { skip: !LIVE_TEST_ENABLED, timeout: LIVE_TEST_TIMEOUT_MS },

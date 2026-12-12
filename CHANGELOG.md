@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+- Support `gpt-6.3-astra` on both routes. The `responsesLite` setting covers it, as the Codex model catalog marks it for Responses Lite. Fast works on both routes. Ultrafast does not: the Codex model catalog lists only Fast for it, and the OpenAI API rejects Ultrafast for it, so its Ultrafast requests run and are priced at Standard with a warning.
+
+### Changed
+
+- Require Pi `>=1.10.0 <1.11.0`.
+- Request the Codex model catalog as Codex CLI 0.177.3. The catalog lists GPT-6.3 Astra only for clients newer than 0.177.0.
+
 ## 0.0.43 - 2026-12-11
 
 ### Changed

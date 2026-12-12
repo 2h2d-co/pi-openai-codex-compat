@@ -510,6 +510,14 @@ test("describes OpenAI API speeds and shows them in the footer", () => {
     speedNote(config, "gpt-6-luna", tiers("gpt-6-luna"), "platform"),
     "The OpenAI API does not offer Ultrafast for gpt-6-luna, so it runs at Standard. ",
   );
+  assert.equal(
+    speedNote(config, "gpt-6.3-astra", tiers("gpt-6.3-astra"), "platform"),
+    "The OpenAI API does not offer Ultrafast for gpt-6.3-astra, so it runs at Standard. ",
+  );
+  assert.equal(
+    speedNote({ ...config, speed: "fast" }, "gpt-6.3-astra", tiers("gpt-6.3-astra"), "platform"),
+    "",
+  );
   assert.equal(speedNote(config, "gpt-6.2-sol", tiers("gpt-6.2-sol"), "platform"), "");
   const lookup = (selected: { id: string; provider: string }) => tiers(selected.id);
   assert.equal(

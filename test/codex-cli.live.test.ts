@@ -8,7 +8,7 @@ after((context) => {
   liveUsage.report(context);
 });
 
-for (const modelId of ["gpt-6.2-sol", "gpt-6.2-astra"]) {
+for (const modelId of ["gpt-6.2-sol", "gpt-6.3-astra"]) {
   for (const lite of [false, true]) {
     test(
       `live packaged Pi CLI ${modelId} transcript lifecycle (Lite=${String(lite)})`,
@@ -46,7 +46,7 @@ test(
 );
 
 // The same models through the OpenAI API with an API key. Responses Lite is a Codex envelope.
-for (const modelId of ["gpt-6.2-sol", "gpt-6.2-astra"]) {
+for (const modelId of ["gpt-6.2-sol", "gpt-6.3-astra"]) {
   test(
     `live packaged Pi CLI openai/${modelId} transcript lifecycle through the OpenAI API`,
     { skip: process.env["PI_PLATFORM_LIVE_TEST"] !== "1", timeout: 240_000 },

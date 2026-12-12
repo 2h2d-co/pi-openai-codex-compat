@@ -23,19 +23,19 @@ Pi provides the Codex OAuth flow, the OpenAI API key login, and both model catal
 ## Requirements
 
 - Node.js 22.19 or newer
-- Pi `>=1.9.1 <1.10.0`
+- Pi `>=1.10.0 <1.11.0`
 - An OpenAI Codex login in Pi, an OpenAI API key for Pi's `openai` provider, or both
 
 Restart Pi after upgrading its runtime. `/reload` reloads extensions but cannot
 upgrade the running Pi process. At load time, the extension requires the host's
 transcript APIs, the Pi 0.99 APIs `SessionManager.getEntryCount()` and
-`ExtensionAPI.getSettings()`, and a reported Pi version of at least 1.9.1. It
+`ExtensionAPI.getSettings()`, and a reported Pi version of at least 1.10.0. It
 refuses to load otherwise. The load check does not reject newer releases: the
-`<1.10.0` bound is the package's peer range, which Pi does not enforce when it
+`<1.11.0` bound is the package's peer range, which Pi does not enforce when it
 installs packages. `PI_PACKAGE_DIR` can point an older executable at
 newer package metadata, so the reported version alone does not establish
 compatibility. The API checks detect missing capabilities from before Pi 0.99.
-They do not distinguish a Pi 0.99 executable from Pi 1.9.1 when its metadata
+They do not distinguish a Pi 0.99 executable from Pi 1.10.0 when its metadata
 points at the newer installation.
 
 Authenticate through Pi if needed. Choose the API key method for `openai`:
@@ -406,8 +406,8 @@ Defaults:
 | `reasoningSummary`      | `auto`, `concise`, `detailed`, `off`                  | `auto`         | Sets `reasoning.summary` when reasoning is enabled; `off` omits the summary parameter.                                                                                                                                                                                                                              |
 
 Responses Lite supports exactly `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`,
-`gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-6.1-sol`, `gpt-6.1-terra`, `gpt-6.2-sol`, and
-`gpt-6.2-astra`. It remains opt-in.
+`gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-6.1-sol`, `gpt-6.1-terra`, `gpt-6.2-sol`,
+`gpt-6.2-astra`, and `gpt-6.3-astra`. It remains opt-in.
 
 Invalid JSON setting values are ignored and invalid JSON does not prevent Pi from
 starting. The settings pane reports malformed JSON instead of overwriting it.
@@ -808,14 +808,14 @@ npm run test:live -- platform
 
 `scripts/test-live.ts` first runs the offline packaged terminal tests. It then
 obtains the local Codex bearer token and the OpenAI API key through the repository Pi and runs the
-Codex tests with `gpt-6.2-sol` and `gpt-6.2-astra` at medium reasoning effort. It also
+Codex tests with `gpt-6.2-sol` and `gpt-6.3-astra` at medium reasoning effort. It also
 packs the extension and loads that archive through the shipped Pi CLI. Ordinary
 Responses and Responses Lite tests exercise tool calls, prompt reload, native
 compaction, and persisted-session resume against Codex.
 SDK tests verify Responses Lite
 WebSocket history, prewarming, continuation, and the built-in read tool.
 SDK speed tests load the account's model catalog, then send the Standard, Fast, and Ultrafast
-speeds on `gpt-6.2-sol` and `gpt-6.2-astra` and check each request's tier and reported cost. The
+speeds on `gpt-6.2-sol` and `gpt-6.3-astra` and check each request's tier and reported cost. The
 Ultrafast request sets the model's `speedByModel` entry over a Fast default. When the catalog lists
 Ultrafast for the model, the request must send it, and Ultrafast must generate a long reply at
 least 3 times as fast as Standard, because Codex reports `default` as the tier of every response.
@@ -830,11 +830,13 @@ execution and checks that Pi's metadata-free error retains its tool box.
 Six additional CLI cases replay grammar-tool history with `gpt-6.2-sol` in both
 response formats. They cover foreign-provider history, different-model history,
 and calls previously recorded as function calls.
-The OpenAI API tests run on `openai/gpt-6.2-sol` and `openai/gpt-6.2-astra` with the stored API
+The OpenAI API tests run on `openai/gpt-6.2-sol` and `openai/gpt-6.3-astra` with the stored API
 key. On both models they check text history over a continued WebSocket with prewarming,
 `apply_patch` and `exec_command` edits of a real file, and Standard, Fast, and Ultrafast requests,
-whose reported tier must match and set the price, and whose Ultrafast reply must generate at least
-twice as fast as Standard. On `gpt-6.2-sol` they check native compaction and a resume from its
+whose reported tier must match and set the price. On `gpt-6.2-sol` the Ultrafast reply must
+generate at least twice as fast as Standard. The OpenAI API offers no Ultrafast for
+`gpt-6.3-astra`, so its Ultrafast request must run and be priced at Standard, and the warning must
+name the model. On `gpt-6.2-sol` they check native compaction and a resume from its
 checkpoint, `image_gen.imagegen` through the Images API, `web.run` through `/v1/alpha/search`, and
 a hosted `web_search` added after a client tool call. The packaged CLI runs the transcript
 lifecycle on both models through the OpenAI API too.
@@ -861,7 +863,7 @@ The packaged-CLI test selects its archive and executable as follows:
   repository's Pi development dependency. The live test asserts that the
   selected executable has the development dependency's version, the only Pi
   version releases are validated against. The supported range is
-  `>=1.9.1 <1.10.0`.
+  `>=1.10.0 <1.11.0`.
 - Each Pi child process resolves its own package directory, so the runtime
   under test reads its own metadata.
 

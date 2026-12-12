@@ -25,8 +25,6 @@ for (const mode of ["regular", "fullscreen"]) {
       join(agent, "settings.json"),
       JSON.stringify({
         tuiMode: mode,
-        // Pi plays a one-time Radius intro on the first fullscreen start, and it takes the keyboard.
-        radiusIntroShown: true,
         quietStartup: true,
         defaultProjectTrust: "never",
         defaultProvider: "openai-codex",
