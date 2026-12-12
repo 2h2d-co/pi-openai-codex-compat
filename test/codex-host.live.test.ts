@@ -639,6 +639,9 @@ for (const modelId of ["gpt-6.2-sol", "gpt-6.3-astra"]) {
       await session.prompt("Read the file marker.txt in the working directory.", {
         expandPromptTemplates: false,
       });
+      // Only WebSocket frames are observed. A session that fell back to SSE sends no frame, so
+      // check the transport first rather than report a missing declaration.
+      const final = latestAssistant(session);
       // Tool declarations travel either in the top-level tools list or anchored to
       // system messages as additional_tools; search every declaration in every frame.
       const readTool = traffic.frames
@@ -654,7 +657,6 @@ for (const modelId of ["gpt-6.2-sol", "gpt-6.3-astra"]) {
         ),
         "Codex called the read tool.",
       );
-      const final = latestAssistant(session);
       assert.equal(final.stopReason, "stop", describeFailure(final));
       assert.match(
         final.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join(""),
