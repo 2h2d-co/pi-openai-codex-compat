@@ -7,10 +7,10 @@ minimum_release_age = "7d"
 [tools]
 node = "22.24.0"
 npm = "11.21.3"
-hk = { version = "2.15.0", workflow = "release.yml", postinstall = "hk install --mise" }
+hk = { version = "2.16.0", workflow = "release.yml", postinstall = "hk install --mise" }
 betterleaks = "1.10.1"
 cocogitto = "7.0.0"
-jactionlint = "2.7.1"
+jactionlint = "2.7.2"
 zizmor = "1.33.1"
 
 [shell_alias]
