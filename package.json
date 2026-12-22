@@ -55,7 +55,7 @@
     "@earendil-works/pi-tui": "1.10.0",
     "@types/node": "22.20.8",
     "oxfmt": "0.82.0",
-    "oxlint": "1.97.0",
+    "oxlint": "1.98.0",
     "oxlint-tsgolint": "7.0.2009",
     "typebox": "1.4.9",
     "typescript": "7.0.2"
