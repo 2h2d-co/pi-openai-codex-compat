@@ -38,11 +38,7 @@ import {
   resolvedUpdateHasMove,
   semanticMoveOperation,
 } from "./apply-patch-engine-operation-semantics.ts";
-import {
-  directoryIsCaseInsensitive,
-  namesAlias,
-  realpathWithMissingTail,
-} from "./apply-patch-engine-path-identity.ts";
+import { namesAlias, realpathWithMissingTail } from "./apply-patch-engine-path-identity.ts";
 import { requiredValue } from "../required-value.ts";
 
 export class SemanticPlanningError extends Error {
@@ -178,10 +174,6 @@ export class SemanticPlanner {
 
   private addNoChangeCheckpoint(instructionIndex: number): void {
     this.actions.push({ kind: "no-change", instructionIndex });
-  }
-
-  private async directoryIsCaseInsensitive(directory: string): Promise<boolean> {
-    return directoryIsCaseInsensitive(directory, this.caseInsensitiveDirectories);
   }
 
   private async namesAlias(directory: string, left: string, right: string): Promise<boolean> {
