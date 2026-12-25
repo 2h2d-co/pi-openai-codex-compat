@@ -377,6 +377,39 @@ test("reports hosted failures without the signed storage URL", async (t) => {
   await assert.rejects(empty.view({ source_ref: SOURCE_REF }), /returned no result/);
 });
 
+test("waits out the service's rate limit, up to a minute", async () => {
+  const limited = (seconds: number) =>
+    rpc({
+      result: {
+        isError: true,
+        content: [{ type: "text", text: "Video Tool rate limit exceeded." }],
+        structuredContent: { error_code: "RATE_LIMITED", retry_after_seconds: seconds },
+      },
+    });
+  const waits: number[] = [];
+  const client = (respond: () => Response) =>
+    hostedVideoClient({
+      model: codexModel("gpt-6.3-astra"),
+      authentication: { apiKey: accountToken() },
+      fetch: hostedFetch(respond).fetch,
+      wait: async (ms) => {
+        waits.push(ms);
+      },
+    });
+  const responses = [limited(7), limited(2), rpc({ result: { content: [...PAGE] } })];
+  assert.deepEqual(
+    await client(() => responses.shift() ?? limited(1)).view({ source_ref: SOURCE_REF }),
+    PAGE,
+  );
+  assert.deepEqual(waits.splice(0), [7000, 2000]);
+
+  await assert.rejects(
+    client(() => limited(25)).view({ source_ref: SOURCE_REF }),
+    /rate limit exceeded/,
+  );
+  assert.deepEqual(waits, [25_000, 25_000]);
+});
+
 test("reads the media of a hosted result", async () => {
   const client = hostedVideoClient({
     model: codexModel("gpt-6.3-astra"),

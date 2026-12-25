@@ -980,6 +980,14 @@ test(
     const sentAudio = (start: number) =>
       traffic.frames.slice(start).some((frame) => JSON.stringify(frame).includes("input_audio"));
 
+    t.after(() => {
+      for (const result of results()) {
+        if (!result.isError) continue;
+        // The service's own message holds no credentials; upload errors omit the signed URL.
+        const text = result.content.find((block) => block.type === "text");
+        t.diagnostic(`video_view error: ${text?.type === "text" ? text.text : "no text"}`);
+      }
+    });
     const seen = await ask(
       `Watch ${clip} with sound. Reply as "<second of the colour change, one decimal> <new colour> <number of beeps you hear, as a digit>".`,
     );

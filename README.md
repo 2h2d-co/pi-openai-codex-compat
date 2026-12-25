@@ -769,6 +769,8 @@ and can change without notice.
 - The service splits long results into pages. In our tests a page held up to 12 frames, or 4 at
   resolution 1080, and up to 30 seconds of audio. The `next_cursor` of a result continues with the
   next page.
+- The service limits calls in quick succession. The tool waits as long as the service asks, up to a
+  minute per call, before it reports the rate limit.
 
 Pi tool results hold only text and images, so the audio is stored in the result's `details` and
 added when the request is built. Only `gpt-6.3-astra` accepts audio. Other models get the frames and

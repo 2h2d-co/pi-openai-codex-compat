@@ -11,7 +11,7 @@ import {
 } from "./codex-transport/codex-transport-request-headers.ts";
 import { sleep } from "./codex-transport/codex-transport-retry.ts";
 import type { CodexToolAuthentication } from "./tool-runtime.ts";
-import { isString } from "./value-contracts.ts";
+import { isNumber, isString } from "./value-contracts.ts";
 
 /** The upload limit of the Codex CLI. */
 export const MAX_VIDEO_BYTES = 512 * 1024 * 1024;
@@ -19,6 +19,8 @@ const REQUEST_TIMEOUT_MS = 2 * 60_000;
 const UPLOAD_TIMEOUT_MS = 5 * 60_000;
 const FINALIZE_TIMEOUT_MS = 30_000;
 const FINALIZE_RETRY_MS = 250;
+/** The service limits calls in quick succession and names the wait, 2 to 14 seconds in tests. */
+const RATE_LIMIT_TIMEOUT_MS = 60_000;
 
 /** A content block of a hosted tool result. */
 export type HostedContent =
@@ -37,6 +39,7 @@ export type HostedVideoClientOptions = {
   authentication: CodexToolAuthentication;
   signal?: AbortSignal | undefined;
   fetch?: typeof fetch;
+  wait?: (ms: number, signal?: AbortSignal) => Promise<void>;
 };
 
 function hostedContent(value: unknown): HostedContent[] {
@@ -52,6 +55,14 @@ function hostedContent(value: unknown): HostedContent[] {
     }
     return [];
   });
+}
+
+/** The wait a rate-limited result asks for, or `undefined` for every other result. */
+function rateLimitDelayMs(result: JsonRecord): number | undefined {
+  const error = result["structuredContent"];
+  if (!isObject(error) || error["error_code"] !== "RATE_LIMITED") return undefined;
+  const seconds = error["retry_after_seconds"];
+  return isNumber(seconds) && seconds > 0 ? seconds * 1000 : undefined;
 }
 
 /** Read the JSON-RPC response of a JSON or server-sent-event body. */
@@ -87,6 +98,7 @@ function rpcResponse(body: string): JsonRecord {
 export function hostedVideoClient(options: HostedVideoClientOptions): HostedVideoClient {
   const { model, authentication } = options;
   const send = options.fetch ?? globalThis.fetch;
+  const wait = options.wait ?? sleep;
   const accountId = requestAccountId(model, authentication.apiKey);
 
   const limited = (timeoutMs: number): AbortSignal => {
@@ -120,7 +132,7 @@ export function hostedVideoClient(options: HostedVideoClientOptions): HostedVide
     return value;
   };
 
-  const callTool = async (name: string, args: JsonRecord): Promise<JsonRecord> => {
+  const requestTool = async (name: string, args: JsonRecord): Promise<JsonRecord> => {
     const response = rpcResponse(
       await post("ps/mcp", {
         jsonrpc: "2.0",
@@ -137,6 +149,19 @@ export function hostedVideoClient(options: HostedVideoClientOptions): HostedVide
     }
     const result = response["result"];
     if (!isObject(result)) throw new Error("OpenAI's video service returned an invalid result.");
+    return result;
+  };
+
+  const callTool = async (name: string, args: JsonRecord): Promise<JsonRecord> => {
+    let result = await requestTool(name, args);
+    let waited = 0;
+    for (;;) {
+      const delay = result["isError"] === true ? rateLimitDelayMs(result) : undefined;
+      if (delay === undefined || waited + delay > RATE_LIMIT_TIMEOUT_MS) break;
+      await wait(delay, options.signal);
+      waited += delay;
+      result = await requestTool(name, args);
+    }
     if (result["isError"] === true) {
       const message = hostedContent(result["content"])
         .flatMap((item) => (item.type === "text" ? [item.text] : []))
@@ -188,7 +213,7 @@ export function hostedVideoClient(options: HostedVideoClientOptions): HostedVide
       if (finalized["status"] !== "retry" || Date.now() >= deadline) {
         throw new Error("OpenAI did not accept the uploaded video.");
       }
-      await sleep(FINALIZE_RETRY_MS, options.signal);
+      await wait(FINALIZE_RETRY_MS, options.signal);
     }
   };
 
