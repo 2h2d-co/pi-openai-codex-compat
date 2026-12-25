@@ -2,10 +2,16 @@
 
 ## Unreleased
 
+## 0.0.46 - 2026-12-25
+
 ### Added
 
 - Add `video_view` on `openai-codex` models. It shows the model timestamped frames of a local MP4 or WebM video, and lets GPT-6.3 Astra hear the audio. The tool uploads the video to OpenAI, whose hosted video service decodes it. It is on by default; the `videoView` setting and `PI_OPENAI_CODEX_COMPAT_VIDEO_VIEW` turn it off. See [`video_view`](https://github.com/2h2d-co/pi-openai-codex-compat#video_view).
-- Add `transparent_background` to `image_gen.imagegen`. On the OpenAI API, transparent images use `gpt-image-2.5-sunburst`, because `gpt-image-2` rejects a transparent background there.
+- Add `transparent_background` to `image_gen.imagegen`.
+
+### Changed
+
+- Generate and edit images on the OpenAI API with `gpt-image-2.6-sunburst` instead of `gpt-image-2`. The token prices are the same, but the newer model can pick a higher quality and use more tokens: in one comparison an image cost about $0.04 instead of $0.007. The Codex endpoint picks its own image model, so nothing changes with a ChatGPT login.
 
 ## 0.0.45 - 2026-12-22
 

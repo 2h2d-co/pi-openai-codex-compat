@@ -488,7 +488,7 @@ test("runs image_gen.imagegen and web.run through the OpenAI API with the API ke
     undefined,
     context(false),
   );
-  // The OpenAI API rejects a transparent background for gpt-image-2.
+  // The OpenAI API honours the image model, unlike the Codex endpoint.
   const imageModels: unknown[] = [];
   for (const transparent of [undefined, false, true]) {
     await imageTool.execute(
@@ -503,7 +503,7 @@ test("runs image_gen.imagegen and web.run through the OpenAI API with the API ke
     );
     imageModels.push(imageBodies.at(-1)?.["model"]);
   }
-  assert.deepEqual(imageModels, ["gpt-image-2", "gpt-image-2", "gpt-image-2.5-sunburst"]);
+  assert.deepEqual(imageModels, Array(3).fill("gpt-image-2.6-sunburst"));
   requests.splice(2);
   // The image turn id header is a Codex backend header.
   assert.deepEqual(requests, [

@@ -37,9 +37,11 @@ import type {
 } from "./tool-definition-contract.ts";
 import { codexToolAuthentication, codexToolHistory } from "./tool-runtime.ts";
 
-const IMAGE_MODEL = "gpt-image-2";
-/** The OpenAI API rejects a transparent background for gpt-image-2. The Codex endpoint accepts it. */
-const PLATFORM_TRANSPARENT_IMAGE_MODEL = "gpt-image-2.5-sunburst";
+/** The Codex endpoint ignores the model and picks its own; send the name the Codex CLI sends. */
+const IMAGE_MODELS: Record<CompatRoute, string> = {
+  codex: "gpt-image-2",
+  platform: "gpt-image-2.6-sunburst",
+};
 const GENERATION_ENDPOINT = "images/generations";
 
 export type ImageGenerationTool = ToolDefinitionWithContext<
@@ -195,10 +197,7 @@ async function imageRequest(
       : params.transparent_background
         ? "transparent"
         : "opaque";
-  const imageModel =
-    route === "platform" && background === "transparent"
-      ? PLATFORM_TRANSPARENT_IMAGE_MODEL
-      : IMAGE_MODEL;
+  const imageModel = IMAGE_MODELS[route];
   if (paths.length === 0 && recentCount === undefined) {
     return {
       operation: "generate",

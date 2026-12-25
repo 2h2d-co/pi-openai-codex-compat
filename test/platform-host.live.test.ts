@@ -634,6 +634,25 @@ test(
     // Byte 25 of a PNG is its colour type; 6 is RGB with an alpha channel.
     assert.equal(Buffer.from(image.data, "base64")[25], 6);
     assert.equal(latestAssistant(session).stopReason, "stop");
+
+    await session.prompt(
+      "Edit that image: make the cube blue and put it on a solid white background. Reply with one word when done.",
+      { expandPromptTemplates: false },
+    );
+    const edited = session.sessionManager
+      .getBranch()
+      .flatMap((entry) =>
+        entry.type === "message" &&
+        entry.message.role === "toolResult" &&
+        entry.message.toolName === "image_gen.imagegen"
+          ? [entry.message]
+          : [],
+      )
+      .at(-1);
+    assert.ok(edited && edited !== result, "The model did not edit the image.");
+    assert.equal(edited.isError, false);
+    assert.ok(isObject(edited.details));
+    assert.equal(edited.details["operation"], "edit");
   },
 );
 
