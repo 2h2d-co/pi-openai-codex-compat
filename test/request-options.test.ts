@@ -19,6 +19,7 @@ test("validates and layers Codex compatibility configuration", () => {
   assert.equal(DEFAULT_CONFIG.applyPatchDiagnostics, false);
   assert.equal(DEFAULT_CONFIG.shellTool, "unified_exec");
   assert.equal(DEFAULT_CONFIG.imageGeneration, true);
+  assert.equal(DEFAULT_CONFIG.videoView, true);
   assert.equal(DEFAULT_CONFIG.imageDetail, "auto");
   assert.equal(DEFAULT_CONFIG.webRun, false);
   assert.equal(DEFAULT_CONFIG.webSearch, "disabled");
@@ -31,6 +32,7 @@ test("validates and layers Codex compatibility configuration", () => {
       applyPatchDiagnostics: true,
       shellTool: "shell_command",
       imageGeneration: false,
+      videoView: false,
       imageDetail: "original",
       webRun: true,
       autoCompactAtPercent: 85,
@@ -49,6 +51,7 @@ test("validates and layers Codex compatibility configuration", () => {
       applyPatchDiagnostics: true,
       shellTool: "shell_command",
       imageGeneration: false,
+      videoView: false,
       imageDetail: "original",
       webRun: true,
       autoCompactAtPercent: 85,
@@ -66,6 +69,7 @@ test("validates and layers Codex compatibility configuration", () => {
       applyPatchDiagnostics: "yes",
       shellTool: "invalid",
       imageGeneration: "yes",
+      videoView: "yes",
       imageDetail: "medium",
       webRun: null,
       autoCompactAtPercent: 0,
@@ -115,6 +119,7 @@ test("parses environment overrides with highest precedence", () => {
     [CONFIG_ENVIRONMENT_VARIABLES.toolBackground]: "status",
     [CONFIG_ENVIRONMENT_VARIABLES.shellTool]: "shell_command",
     [CONFIG_ENVIRONMENT_VARIABLES.imageGeneration]: "false",
+    [CONFIG_ENVIRONMENT_VARIABLES.videoView]: "off",
     [CONFIG_ENVIRONMENT_VARIABLES.imageDetail]: "original",
     [CONFIG_ENVIRONMENT_VARIABLES.webRun]: "1",
     [CONFIG_ENVIRONMENT_VARIABLES.autoCompactAtPercent]: "87.5",
@@ -132,6 +137,7 @@ test("parses environment overrides with highest precedence", () => {
     toolBackground: "status",
     shellTool: "shell_command",
     imageGeneration: false,
+    videoView: false,
     imageDetail: "original",
     webRun: true,
     autoCompactAtPercent: 87.5,

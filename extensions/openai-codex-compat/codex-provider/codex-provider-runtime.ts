@@ -110,6 +110,7 @@ import {
   type ResponsesOutputItem,
 } from "../responses-item-schema.ts";
 import { convertResponsesMessages } from "../vendor/pi-ai/openai-responses-serialization.ts";
+import { videoViewToolOutput } from "../video-view-output.ts";
 import { errorFromThrown } from "../error-from-thrown.ts";
 import type {
   ActiveAgentTurn,
@@ -596,6 +597,7 @@ export class CodexProviderRuntime {
         namespacedToolNames: CODEX_NAMESPACED_TOOL_NAMES,
         textContentItemToolResultNames: CODEX_TEXT_CONTENT_ITEM_TOOL_RESULT_NAMES,
         toolResultImageDetail: "auto",
+        toolResultOutput: videoViewToolOutput,
         nativeAssistantItems: nativeItems,
       };
       if (configurationUpdateEffort !== undefined) {

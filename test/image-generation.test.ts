@@ -151,7 +151,7 @@ test("executes generation and recent-image edits through Codex Images", async (t
   ]);
   assert.equal(
     createHash("sha256").update(tool.description).digest("hex"),
-    "3790cbce76512c668f3d6f7a2d87710c8da768dd5854e36ce233a23f9e95b246",
+    "ad3e793afe11eba5350e72bcd810731940e98f7423f3a26b3530260cf986c899",
   );
   assert.deepEqual(JSON.parse(JSON.stringify(tool.parameters)), {
     type: "object",
@@ -169,6 +169,11 @@ test("executes generation and recent-image edits through Codex Images", async (t
           description:
             "Absolute path to a local PNG, JPEG, GIF, or WebP image to include in an edit. Convert relative paths to absolute paths before calling the tool; the file must exist and be readable.",
         },
+      },
+      transparent_background: {
+        type: "boolean",
+        description:
+          "Whether the output has a transparent background. Omit it to let the image model choose.",
       },
     },
     required: ["prompt"],
@@ -255,6 +260,28 @@ test("executes generation and recent-image edits through Codex Images", async (t
     undefined,
     context,
   );
+
+  assert.deepEqual(
+    requests.map((request) => request.body["background"]),
+    ["auto", "auto"],
+  );
+  for (const [transparent, background] of [
+    [true, "transparent"],
+    [false, "opaque"],
+  ] as const) {
+    for (const selector of [{}, { num_last_images_to_include: 1 }]) {
+      const callId = `call-${background}-${Object.keys(selector).length}`;
+      await tool.execute(
+        callId,
+        { prompt: "Draw a sticker.", transparent_background: transparent, ...selector },
+        undefined,
+        undefined,
+        context,
+      );
+      assert.equal(requests.at(-1)?.body["background"], background);
+      assert.equal(requests.at(-1)?.body["model"], "gpt-image-2");
+    }
+  }
 
   assert.equal(tool.executionMode, "sequential");
   assert.equal(tool.renderShell, "self");

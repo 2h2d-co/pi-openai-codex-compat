@@ -103,6 +103,12 @@ export const settingFields: SettingsField[] = [
     choices: [false, true],
   },
   {
+    id: "videoView",
+    label: "video_view tool",
+    description: "View videos on OpenAI Codex models. Videos are uploaded to OpenAI.",
+    choices: [false, true],
+  },
+  {
     id: "imageDetail",
     label: "Image result detail",
     description: "Set input_image.detail for returned images.",

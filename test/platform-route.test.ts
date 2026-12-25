@@ -421,12 +421,14 @@ test("runs image_gen.imagegen and web.run through the OpenAI API with the API ke
   let imageTool: ImageGenerationTool | undefined;
   let webTool: WebRunTool | undefined;
   const requests: Array<{ provider: string; path: string; apiKey: string; extra: unknown }> = [];
+  const imageBodies: JsonRecord[] = [];
   const requestJson = async (
     model: Model<Api>,
     path: string,
-    _body: JsonRecord,
+    body: JsonRecord,
     options: { apiKey: string; extraHeaders?: Record<string, string> },
   ) => {
+    if (path === "images/generations") imageBodies.push(body);
     requests.push({
       provider: model.provider,
       path,
@@ -486,6 +488,23 @@ test("runs image_gen.imagegen and web.run through the OpenAI API with the API ke
     undefined,
     context(false),
   );
+  // The OpenAI API rejects a transparent background for gpt-image-2.
+  const imageModels: unknown[] = [];
+  for (const transparent of [undefined, false, true]) {
+    await imageTool.execute(
+      "call-4|fc_4",
+      {
+        prompt: "A red cube.",
+        ...(transparent === undefined ? {} : { transparent_background: transparent }),
+      },
+      undefined,
+      undefined,
+      context(false),
+    );
+    imageModels.push(imageBodies.at(-1)?.["model"]);
+  }
+  assert.deepEqual(imageModels, ["gpt-image-2", "gpt-image-2", "gpt-image-2.5-sunburst"]);
+  requests.splice(2);
   // The image turn id header is a Codex backend header.
   assert.deepEqual(requests, [
     { provider: "openai", path: "images/generations", apiKey: API_KEY, extra: undefined },

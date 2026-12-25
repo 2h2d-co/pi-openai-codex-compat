@@ -302,6 +302,9 @@ async function createLivePiHost(
     apiKey?: string;
     speed?: Speed;
     speedByModel?: Record<string, Speed>;
+    videoView?: boolean;
+    /** Replaces the history instructions. */
+    systemPrompt?: string;
     /** Receives each extension notice, which the test log also records. */
     onNotice?: (message: string) => void;
   } = {},
@@ -319,6 +322,7 @@ async function createLivePiHost(
       responsesLite: true,
       applyPatch: false,
       imageGeneration: false,
+      videoView: options.videoView ?? false,
       webRun: false,
       webSearch: "disabled",
       textVerbosity: "low",
@@ -390,7 +394,7 @@ async function createLivePiHost(
     settingsManager,
     additionalExtensionPaths: [extensionPath],
     extensionFactories,
-    systemPromptOverride: () => historyInstructions(mode),
+    systemPromptOverride: () => options.systemPrompt ?? historyInstructions(mode),
     appendSystemPromptOverride: () => [],
     noSkills: true,
     noPromptTemplates: true,
@@ -940,6 +944,81 @@ test(
       false,
     );
     t.diagnostic(`gpt-6.2-sol compaction rejection published: ${reason}`);
+  },
+);
+
+test(
+  "live Pi host gpt-6.3-astra sees and hears a video, and gpt-6.2-sol continues without the audio",
+  { skip: !LIVE_TEST_ENABLED, timeout: LIVE_TEST_TIMEOUT_MS },
+  async (t) => {
+    // A red picture turns green at 3.4 seconds, and five beeps sound at irregular intervals.
+    const clip = join(rootDir, "test/fixtures/video-view-clip.mp4");
+    const traffic = observeRealWebSocketTraffic(t);
+    const session = await createLivePiHost(t, "text", "gpt-6.3-astra", [], {
+      videoView: true,
+      builtinTools: ["read", "video_view"],
+      compactable: true,
+      systemPrompt:
+        "You inspect videos with video_view. Reuse a source_ref instead of uploading a video again. Answer in one short line.",
+    });
+    const ask = async (prompt: string): Promise<string> => {
+      await session.prompt(prompt, { expandPromptTemplates: false });
+      const assistant = latestAssistant(session);
+      assert.equal(assistant.stopReason, "stop", describeFailure(assistant));
+      return assistantText(assistant);
+    };
+    const results = () =>
+      session.sessionManager
+        .getBranch()
+        .flatMap((entry) =>
+          entry.type === "message" &&
+          entry.message.role === "toolResult" &&
+          entry.message.toolName === "video_view"
+            ? [entry.message]
+            : [],
+        );
+    const sentAudio = (start: number) =>
+      traffic.frames.slice(start).some((frame) => JSON.stringify(frame).includes("input_audio"));
+
+    const seen = await ask(
+      `Watch ${clip} with sound. Reply as "<second of the colour change, one decimal> <new colour> <number of beeps you hear, as a digit>".`,
+    );
+    const [second, colour, beeps] = seen.trim().split(/\s+/);
+    assert.ok(Math.abs(Number.parseFloat(second ?? "") - 3.4) <= 0.6, seen);
+    assert.match(colour ?? "", /green/i);
+    assert.match(beeps ?? "", /^5/, seen);
+    assert.ok(results().length > 0);
+    assert.ok(
+      results().every((result) => !result.isError),
+      "video_view failed",
+    );
+    assert.ok(sentAudio(0));
+
+    // The stored audio must not reach a model that rejects it.
+    const runtime = session.modelRuntime;
+    const sol = runtime.getModel(CODEX_PROVIDER, "gpt-6.2-sol");
+    const astra = runtime.getModel(CODEX_PROVIDER, "gpt-6.3-astra");
+    assert.ok(sol && astra);
+    await session.setModel(sol);
+    const solStart = traffic.frames.length;
+    assert.match(
+      await ask("From the frames above, which colour did the video start with? One word."),
+      /red/i,
+    );
+    assert.ok(traffic.frames.length > solStart);
+    assert.equal(sentAudio(solStart), false);
+
+    await session.setModel(astra);
+    await session.compact();
+    const astraStart = traffic.frames.length;
+    assert.match(
+      await ask(
+        `Watch ${clip} again from second 5 to second 6, frames only. Which colour fills the picture? One word.`,
+      ),
+      /green/i,
+    );
+    assert.ok(traffic.frames.length > astraStart);
+    t.diagnostic(`video_view answers: ${seen.trim()}; ${String(results().length)} calls`);
   },
 );
 

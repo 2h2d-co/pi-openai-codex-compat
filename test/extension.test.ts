@@ -56,6 +56,7 @@ test("registers the combined Codex compatibility extension", () => {
     "apply_patch",
     "image_gen.imagegen",
     "web.run",
+    "video_view",
   ]);
   for (const event of [
     "session_start",

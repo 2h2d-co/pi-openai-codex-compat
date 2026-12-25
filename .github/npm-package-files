@@ -104,6 +104,11 @@ extensions/openai-codex-compat/tools.ts
 extensions/openai-codex-compat/value-contracts.ts
 extensions/openai-codex-compat/vendor/pi-ai/README.md
 extensions/openai-codex-compat/vendor/pi-ai/openai-responses-serialization.ts
+extensions/openai-codex-compat/video-view-client.ts
+extensions/openai-codex-compat/video-view-output.ts
+extensions/openai-codex-compat/video-view-render.ts
+extensions/openai-codex-compat/video-view-schema.ts
+extensions/openai-codex-compat/video-view.ts
 extensions/openai-codex-compat/web-run-description.txt
 extensions/openai-codex-compat/web-run-output.ts
 extensions/openai-codex-compat/web-run-render.ts

@@ -28,6 +28,7 @@ import { CODEX_TOOL_CALL_PROVIDERS } from "./codex-identifiers.ts";
 import type { ImageDetail } from "./config.ts";
 import { installCompactionItem, isObject, requireResponsesInputItems } from "./codex-protocol.ts";
 import { nativeCommittedPrefixBeforeOverflow, nativeResponseOverrides } from "./native-history.ts";
+import { videoViewToolOutput } from "./video-view-output.ts";
 import {
   CODEX_NAMESPACED_TOOL_NAMES,
   CODEX_TEXT_CONTENT_ITEM_TOOL_RESULT_NAMES,
@@ -272,6 +273,7 @@ function encodeMessages(options: EncodeMessagesOptions): ResponsesInputItem[] {
     namespacedToolNames: CODEX_NAMESPACED_TOOL_NAMES,
     textContentItemToolResultNames: CODEX_TEXT_CONTENT_ITEM_TOOL_RESULT_NAMES,
     toolResultImageDetail: imageDetail,
+    toolResultOutput: videoViewToolOutput,
   };
   if (nativeAssistantItems) {
     serializationOptions.nativeAssistantItems = nativeAssistantItems;

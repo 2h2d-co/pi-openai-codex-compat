@@ -51,6 +51,7 @@ catalog, one fixed model-callable name was added:
 | Keep                      | Hosted `web_search`                                                     | Already implemented; keep it as the simple, low-state web option.                                                                                                                                    |
 | Keep                      | `web.run`                                                               | Implemented with its native namespace, complete reserved schema and description, `alpha/search` execution, and structured result details. Durable citation/reference persistence remains incomplete. |
 | Keep                      | `image_gen.imagegen`                                                    | Implemented with its native namespace, Codex Images execution, image-edit inputs, generated artifacts, image output, and dedicated rendering.                                                        |
+| Keep                      | `video_view`                                                            | Implemented on `openai-codex` through OpenAI's hosted video service, with local upload, frames, audio for GPT-6.3 Astra, and dedicated rendering.                                                    |
 | Consider next             | `request_user_input`                                                    | Pi has the UI primitives needed. Useful, bounded, and much smaller than sub-agents or persistent shells.                                                                                             |
 | Consider later            | `tool_search`                                                           | Pi already supports additive dynamic tool loading and native OpenAI tool-search history. It becomes valuable only after this package owns several optional tools.                                    |
 | Consider only as an alias | `view_image`                                                            | Pi's `read` tool already supports images. Add an alias only if Codex models measurably perform better when the canonical name is present.                                                            |
@@ -62,6 +63,21 @@ catalog, one fixed model-callable name was added:
 **Recommended order:** finish the durable citation/reference layer for
 `web.run`; then decide whether structured user questions are desirable; add
 `tool_search` only when the optional tool count justifies deferred discovery.
+
+## Later findings from Codex 0.180.0
+
+The rest of this catalog describes `0.149.1`. These points were checked against
+`rust-v0.180.0` and the live services in December 2026:
+
+- **`video_view`** comes from the remote `video-tool` plugin, not from the CLI
+  source. A ChatGPT login reaches its MCP server. The package implements it.
+- **`image_gen.imagegen`** gained `transparent_background`. The package
+  implements it and sends `auto` when the model omits it, where Codex sends
+  `opaque`.
+- **`web.run`** gained `literature_search_query`. The package leaves it out.
+  The Responses API rejects a `web.run` declaration that contains it, and
+  `alpha/search` answers the package's literature queries with HTTP 403
+  "Literature search is unavailable."
 
 ## Complete wire-name inventory
 
@@ -120,7 +136,7 @@ test_sync_tool
 
 ## Package coverage
 
-The package implements seven operational official surfaces: six
+The package implements eight operational official surfaces: seven
 client-executed tools and one provider-hosted tool. Pi's similarly capable
 built-ins are listed separately so they are not mistaken for wire-compatible
 implementations.
@@ -130,6 +146,7 @@ implementations.
 | `apply_patch`                                                                                                                                                                           | **Implemented**          | Extension-owned parser, matcher, filesystem engine, mutation-queue participation, structured history, and renderer. Recorded A-series deviations remain intentional. |
 | `web.run`                                                                                                                                                                               | **Implemented**          | Native namespace declaration, official reserved schema and description, `alpha/search` execution, structured result details, and renderer.                           |
 | `image_gen.imagegen`                                                                                                                                                                    | **Implemented**          | Native namespace declaration, `gpt-image-2` generation/edit execution, local/recent image inputs, artifact persistence, image result, and renderer.                  |
+| `video_view`                                                                                                                                                                            | **Implemented**          | Not one of the 46 fixed names: Codex gets it from the remote Video Understanding plugin. The package calls the same hosted service directly.                         |
 | Hosted `web_search`                                                                                                                                                                     | **Hosted support**       | The package injects the Responses hosted declaration in cached, indexed, or live mode; OpenAI executes the tool.                                                     |
 | `tool_search`                                                                                                                                                                           | **Protocol only**        | The provider preserves additive `tool_search_call`/`tool_search_output` history, but this package has no searchable deferred-tool catalog or BM25 executor.          |
 | `exec_command`, `write_stdin`                                                                                                                                                           | **Implemented**          | Default command surface with optional `node-pty` sessions, writes and polls, process cleanup, Codex-style result metadata, and Pi-style tail truncation.             |
@@ -629,7 +646,8 @@ configuration.
 For this package, the sensible boundary is:
 
 1. **Continue maintaining** `exec_command`, `write_stdin`, `shell_command`,
-   `apply_patch`, hosted `web_search`, `web.run`, and `image_gen.imagegen`.
+   `apply_patch`, hosted `web_search`, `web.run`, `image_gen.imagegen`, and
+   `video_view`.
 2. **Finish `web.run` reference persistence**, using the existing structured
    result details and canonical-history design rather than a text-only shortcut.
 3. **Optionally add `request_user_input`** as a focused, independently

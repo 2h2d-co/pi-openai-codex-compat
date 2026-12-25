@@ -202,6 +202,7 @@ async function createLiveHost(
       speed: "standard",
       applyPatch: false,
       imageGeneration: false,
+      videoView: true,
       webRun: false,
       webSearch: "disabled",
       textVerbosity: "low",
@@ -597,7 +598,7 @@ test(
 );
 
 test(
-  "live OpenAI API gpt-6.2-sol generates an image with image_gen.imagegen",
+  "live OpenAI API gpt-6.2-sol generates a transparent image with image_gen.imagegen",
   { skip: !LIVE_TEST_ENABLED, timeout: LIVE_TEST_TIMEOUT_MS },
   async (t) => {
     const session = await createLiveHost(t, "gpt-6.2-sol", {
@@ -606,8 +607,10 @@ test(
       systemPrompt: "You are an assistant. Use image_gen.imagegen when asked for an image.",
     });
     assert.ok(session.getActiveToolNames().includes("image_gen.imagegen"));
+    // The hosted video viewer needs a ChatGPT login.
+    assert.equal(session.getActiveToolNames().includes("video_view"), false);
     await session.prompt(
-      "Generate a simple flat icon of a red cube on a white background. Reply with one word when done.",
+      "Generate a simple flat sticker of a red cube on a transparent background. Reply with one word when done.",
       { expandPromptTemplates: false },
     );
     const result = session.sessionManager
@@ -626,7 +629,10 @@ test(
       false,
       JSON.stringify(result.content.filter((block) => block.type === "text")),
     );
-    assert.ok(result.content.some((block) => block.type === "image"));
+    const image = result.content.find((block) => block.type === "image");
+    assert.ok(image?.type === "image");
+    // Byte 25 of a PNG is its colour type; 6 is RGB with an alpha channel.
+    assert.equal(Buffer.from(image.data, "base64")[25], 6);
     assert.equal(latestAssistant(session).stopReason, "stop");
   },
 );

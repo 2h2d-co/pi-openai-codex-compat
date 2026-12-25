@@ -45,11 +45,12 @@ import {
 
 export type ResponsesItem = JsonRecord;
 export type ToolResultImageDetail = "auto" | "low" | "high" | "original";
-type ToolResultOutput =
+export type ToolResultOutput =
   | string
   | Array<
       | { type: "input_text"; text: string }
       | { type: "input_image"; detail: ToolResultImageDetail; image_url: string }
+      | { type: "input_audio"; audio_url: string }
     >;
 
 type ConvertResponsesMessagesOptions = {
@@ -63,6 +64,12 @@ type ConvertResponsesMessagesOptions = {
   namespacedToolNames?: ReadonlySet<string>;
   textContentItemToolResultNames?: ReadonlySet<string>;
   toolResultImageDetail?: ToolResultImageDetail;
+  /** Builds the output of results Pi's text and image content cannot express. */
+  toolResultOutput?: (
+    model: Model<Api>,
+    message: ToolResultMessage,
+    imageDetail: ToolResultImageDetail,
+  ) => ToolResultOutput | undefined;
   /**
    * Effort for the reply being generated. When set, the thinking level is sent as
    * configuration_update items instead of a changing reasoning.effort, which would invalidate the
@@ -966,13 +973,16 @@ export function convertResponsesMessages(
       messages.push(...output);
     } else if (message.role === "toolResult") {
       const [callId] = message.toolCallId.split("|");
-      const output = convertToolResultOutput(
-        model,
-        message.content,
-        options?.toolResultImageDetail ?? "auto",
-        message.isError !== true &&
-          (options?.textContentItemToolResultNames?.has(message.toolName) ?? false),
-      );
+      const imageDetail = options?.toolResultImageDetail ?? "auto";
+      const output =
+        options?.toolResultOutput?.(model, message, imageDetail) ??
+        convertToolResultOutput(
+          model,
+          message.content,
+          imageDetail,
+          message.isError !== true &&
+            (options?.textContentItemToolResultNames?.has(message.toolName) ?? false),
+        );
       messages.push({
         type: options?.grammarToolInputProperties?.has(message.toolName)
           ? "custom_tool_call_output"

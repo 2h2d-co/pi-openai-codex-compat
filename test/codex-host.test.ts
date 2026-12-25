@@ -73,6 +73,7 @@ test("Pi executes done calls and preserves current instructions across reload an
       applyPatch: false,
       speed: "standard",
       imageGeneration: false,
+      videoView: false,
       responsesLite: false,
       webRun: false,
       webSearch: "disabled",
@@ -337,6 +338,7 @@ for (const mode of ["on", "only"] as const) {
         applyPatch: false,
         speed: "standard",
         imageGeneration: false,
+        videoView: false,
         responsesLite: false,
         webRun: false,
         webSearch: "disabled",
@@ -527,7 +529,12 @@ test("tree navigation keeps the configured Codex tools", async (t) => {
   await mkdir(agentDir, { recursive: true });
   await writeFile(
     join(agentDir, CONFIG_FILE),
-    JSON.stringify({ applyPatch: true, imageGeneration: false, webRun: false }),
+    JSON.stringify({
+      applyPatch: true,
+      imageGeneration: false,
+      videoView: false,
+      webRun: false,
+    }),
   );
   const previousAgentDir = process.env["PI_CODING_AGENT_DIR"];
   const previousFetch = globalThis.fetch;

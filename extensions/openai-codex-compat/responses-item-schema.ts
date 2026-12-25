@@ -125,7 +125,22 @@ export const RESPONSES_REASONING_CONTENT_SCHEMA = {
 
 export type ResponsesReasoningContent = Static<typeof RESPONSES_REASONING_CONTENT_SCHEMA>;
 
-export const RESPONSES_TOOL_OUTPUT_CONTENT_SCHEMA = RESPONSES_INPUT_CONTENT_SCHEMA;
+export const RESPONSES_INPUT_AUDIO_CONTENT_SCHEMA = {
+  type: "object",
+  properties: {
+    type: { const: "input_audio" },
+    audio_url: { type: "string" },
+  },
+  required: ["type", "audio_url"],
+} as const;
+
+export const RESPONSES_TOOL_OUTPUT_CONTENT_SCHEMA = {
+  anyOf: [
+    RESPONSES_INPUT_TEXT_CONTENT_SCHEMA,
+    RESPONSES_INPUT_IMAGE_CONTENT_SCHEMA,
+    RESPONSES_INPUT_AUDIO_CONTENT_SCHEMA,
+  ],
+} as const;
 
 export type ResponsesToolOutputContent = Static<typeof RESPONSES_TOOL_OUTPUT_CONTENT_SCHEMA>;
 

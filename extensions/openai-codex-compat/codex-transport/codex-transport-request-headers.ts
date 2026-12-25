@@ -222,6 +222,11 @@ export function resolveCodexApiUrl(baseUrl: string | undefined, path: string): s
   return `${responsesUrl.slice(0, -"/responses".length)}/${normalizedPath}`;
 }
 
+/** A ChatGPT backend endpoint next to the Codex endpoints, such as `/backend-api/files`. */
+export function resolveChatGptApiUrl(baseUrl: string | undefined, path: string): string {
+  return `${resolveCodexUrl(baseUrl).slice(0, -"/codex/responses".length)}/${path.replace(/^\/+/, "")}`;
+}
+
 export function baseHeaders(
   modelHeaders: Record<string, string> | undefined,
   additionalHeaders: ProviderHeaders | undefined,

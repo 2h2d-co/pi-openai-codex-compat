@@ -335,6 +335,7 @@ test("toggles image_gen.imagegen and web.run independently on Codex models", () 
     ...DEFAULT_CONFIG,
     applyPatch: false,
     imageGeneration: true,
+    videoView: false,
     webRun: false,
   });
   assert.deepEqual(active, ["read", "edit", "write", "image_gen.imagegen"]);
@@ -343,11 +344,32 @@ test("toggles image_gen.imagegen and web.run independently on Codex models", () 
       ...DEFAULT_CONFIG,
       applyPatch: false,
       imageGeneration: false,
+      videoView: false,
       webRun: true,
       webSearch,
     });
     assert.deepEqual(active, ["read", "edit", "write", "web.run"]);
   }
+});
+
+test("activates video_view only with a ChatGPT login", () => {
+  let active = ["read"];
+  const pi: CodexToolActivationApi = {
+    getActiveTools: () => active,
+    setActiveTools(names) {
+      active = names;
+    },
+  };
+  const config = { ...DEFAULT_CONFIG, applyPatch: false, imageGeneration: false };
+  syncCodexTools(pi, "codex", config);
+  assert.deepEqual(active, ["read", "video_view"]);
+  // The OpenAI API has no hosted video viewer, and other providers never get the tool.
+  syncCodexTools(pi, "platform", config);
+  assert.deepEqual(active, ["read"]);
+  syncCodexTools(pi, "codex", { ...config, videoView: false });
+  assert.deepEqual(active, ["read"]);
+  syncCodexTools(pi, undefined, config);
+  assert.deepEqual(active, ["read"]);
 });
 
 test("a session saved with the removed reasoningMode and fastMode settings resumes with its other settings", async (t) => {

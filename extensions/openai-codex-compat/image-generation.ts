@@ -30,7 +30,7 @@ import {
   renderImageGenerationResult,
   type ImageGenerationDetails,
 } from "./image-generation-render.ts";
-import { compatRoute, routeLabel } from "./compat-route.ts";
+import { compatRoute, routeLabel, type CompatRoute } from "./compat-route.ts";
 import type {
   CodexToolExecutionContext,
   ToolDefinitionWithContext,
@@ -38,6 +38,8 @@ import type {
 import { codexToolAuthentication, codexToolHistory } from "./tool-runtime.ts";
 
 const IMAGE_MODEL = "gpt-image-2";
+/** The OpenAI API rejects a transparent background for gpt-image-2. The Codex endpoint accepts it. */
+const PLATFORM_TRANSPARENT_IMAGE_MODEL = "gpt-image-2.5-sunburst";
 const GENERATION_ENDPOINT = "images/generations";
 
 export type ImageGenerationTool = ToolDefinitionWithContext<
@@ -64,6 +66,7 @@ Guidelines:
 - Use \`num_last_images_to_include\` only when at least one target image has no local path, and set it to the smallest number of recent conversation images that includes every target, up to 5.
 - Never provide both \`referenced_image_paths\` and \`num_last_images_to_include\`.
 - If neither mechanism can include every target image, ask the user to attach the missing images again.
+- Set \`transparent_background\` to true when the request calls for a transparent background, a cutout, or background removal, and to false for a solid background. For edits, keep existing transparency unless the user asks to change it.
 - Generated images are returned, displayed, and saved automatically. Do not embed the image in the final response unless the user asks.
 `;
 
@@ -170,6 +173,7 @@ async function localImageUrl(path: string): Promise<string> {
 async function imageRequest(
   params: ImageGenerationParameters,
   history: readonly ResponsesInputItem[],
+  route: CompatRoute,
 ): Promise<ImageRequest> {
   const paths = params.referenced_image_paths ?? [];
   const recentCount = params.num_last_images_to_include ?? undefined;
@@ -185,14 +189,24 @@ async function imageRequest(
   if (paths.length > 0 && recentCount !== undefined) {
     throw new Error("provide only one of referenced_image_paths or num_last_images_to_include");
   }
+  const background =
+    params.transparent_background === undefined
+      ? "auto"
+      : params.transparent_background
+        ? "transparent"
+        : "opaque";
+  const imageModel =
+    route === "platform" && background === "transparent"
+      ? PLATFORM_TRANSPARENT_IMAGE_MODEL
+      : IMAGE_MODEL;
   if (paths.length === 0 && recentCount === undefined) {
     return {
       operation: "generate",
       endpoint: GENERATION_ENDPOINT,
       body: {
         prompt: params.prompt,
-        background: "auto",
-        model: IMAGE_MODEL,
+        background,
+        model: imageModel,
         quality: "auto",
         size: "auto",
       },
@@ -215,8 +229,8 @@ async function imageRequest(
     body: {
       images: imageUrls.map((imageUrl) => ({ image_url: imageUrl })),
       prompt: params.prompt,
-      background: "auto",
-      model: IMAGE_MODEL,
+      background,
+      model: imageModel,
       quality: "auto",
       size: "auto",
     },
@@ -319,7 +333,7 @@ export default function registerImageGeneration(
       });
       const config = resolveConfig(ctx);
       const history = codexToolHistory(ctx, model, config.imageDetail);
-      const request = await imageRequest(params, history);
+      const request = await imageRequest(params, history, route);
       const authentication = await codexToolAuthentication(ctx, model);
       const callId = toolCallId.split("|")[0] || toolCallId;
       const requestOptions: CodexJsonRequestOptions = { ...authentication };

@@ -141,6 +141,7 @@ test("activates extension tools only for OpenAI Codex models", async () => {
     "exec_command",
     "write_stdin",
     "image_gen.imagegen",
+    "video_view",
   ]);
 
   await harness.select(foreignModel);
@@ -153,6 +154,7 @@ test("activates extension tools only for OpenAI Codex models", async () => {
     "exec_command",
     "write_stdin",
     "image_gen.imagegen",
+    "video_view",
   ]);
 
   await harness.handlers.get("session_shutdown")?.(undefined, harness.context);
@@ -220,7 +222,14 @@ function declaredToolsEntry(names: readonly string[]): SessionEntry {
 
 test("a resumed session keeps the Codex command tools that replaced bash", async () => {
   // Pi restores the tools the session declared. They no longer include bash.
-  const restored = ["read", "apply_patch", "exec_command", "write_stdin", "image_gen.imagegen"];
+  const restored = [
+    "read",
+    "apply_patch",
+    "exec_command",
+    "write_stdin",
+    "image_gen.imagegen",
+    "video_view",
+  ];
   const harness = createHarness([declaredToolsEntry(restored)], codexModel, restored);
   await harness.handlers.get("session_start")?.(undefined, harness.context);
   assert.deepEqual(harness.activeTools().toSorted(), restored.toSorted());
@@ -253,6 +262,7 @@ test("rejects model switches while the active branch contains a native checkpoin
     "exec_command",
     "write_stdin",
     "image_gen.imagegen",
+    "video_view",
   ]);
   assert.equal(harness.notices.at(-1)?.level, "warning");
   assert.match(harness.notices.at(-1)?.message ?? "", /Model switch rejected/);

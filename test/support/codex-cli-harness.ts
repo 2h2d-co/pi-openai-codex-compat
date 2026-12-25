@@ -330,6 +330,7 @@ export async function verifyPackagedCli(
         speed: "standard",
         applyPatch: false,
         imageGeneration: false,
+        videoView: false,
         webRun: false,
         webSearch: "disabled",
         ...overrides,

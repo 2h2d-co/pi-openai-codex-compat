@@ -14,6 +14,8 @@ import { DEFAULT_CONFIG } from "./config.ts";
 import registerImageGeneration, { type ImageGenerationApi } from "./image-generation.ts";
 import { IMAGE_GENERATION_TOOL_NAME, WEB_RUN_TOOL_NAME } from "./namespaced-tools.ts";
 import type { CompatRoute } from "./compat-route.ts";
+import registerVideoView, { type VideoViewApi } from "./video-view.ts";
+import { VIDEO_VIEW_TOOL_NAME } from "./video-view-schema.ts";
 import registerWebRun, { type WebRunApi } from "./web-run.ts";
 
 const PI_EDIT_TOOLS = ["edit", "write"] as const;
@@ -27,12 +29,14 @@ const CODEX_EXTENSION_TOOLS = [
   APPLY_PATCH_TOOL_NAME,
   IMAGE_GENERATION_TOOL_NAME,
   WEB_RUN_TOOL_NAME,
+  VIDEO_VIEW_TOOL_NAME,
 ] as const;
 export type CodexToolActivationApi = Pick<ExtensionAPI, "getActiveTools" | "setActiveTools">;
 export type CodexToolsApi = CodexToolActivationApi &
   ApplyPatchApi &
   CommandToolsApi &
   ImageGenerationApi &
+  VideoViewApi &
   WebRunApi;
 
 const suppressedEditTools = new WeakMap<CodexToolActivationApi, Set<string>>();
@@ -139,6 +143,8 @@ export function syncCodexTools(
     if (config.imageGeneration) active.add(IMAGE_GENERATION_TOOL_NAME);
     if (config.webRun) active.add(WEB_RUN_TOOL_NAME);
   }
+  // The hosted video viewer needs a ChatGPT login.
+  if (route === "codex" && config.videoView) active.add(VIDEO_VIEW_TOOL_NAME);
   pi.setActiveTools([...active]);
 }
 
@@ -158,5 +164,6 @@ export default function registerCodexTools(
   );
   registerImageGeneration(pi, resolveConfig, resolveToolBackground);
   registerWebRun(pi, resolveConfig, resolveToolBackground);
+  registerVideoView(pi, resolveToolBackground);
   return commandTools;
 }

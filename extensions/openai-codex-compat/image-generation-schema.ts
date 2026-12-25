@@ -25,6 +25,11 @@ export const IMAGE_GENERATION_PARAMETERS = {
         description: REFERENCED_IMAGE_PATH_DESCRIPTION,
       },
     },
+    transparent_background: {
+      type: "boolean",
+      description:
+        "Whether the output has a transparent background. Omit it to let the image model choose.",
+    },
   },
   required: ["prompt"],
   additionalProperties: false,

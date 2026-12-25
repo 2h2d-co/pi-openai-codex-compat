@@ -73,6 +73,8 @@ export interface CodexCompatConfig {
   shellTool: CodexShellTool;
   /** Expose the standalone Codex image-generation namespace tool. */
   imageGeneration: boolean;
+  /** Expose OpenAI's hosted video viewer on OpenAI Codex models. */
+  videoView: boolean;
   /** Set input_image.detail when image tool results are returned to the model. */
   imageDetail: ImageDetail;
   /** Expose the standalone Codex web-search namespace tool. */
@@ -100,6 +102,7 @@ export const CONFIG_ENVIRONMENT_VARIABLES = {
   toolBackground: `${ENV_PREFIX}TOOL_BACKGROUND`,
   shellTool: `${ENV_PREFIX}SHELL_TOOL`,
   imageGeneration: `${ENV_PREFIX}IMAGE_GENERATION`,
+  videoView: `${ENV_PREFIX}VIDEO_VIEW`,
   imageDetail: `${ENV_PREFIX}IMAGE_DETAIL`,
   webRun: `${ENV_PREFIX}WEB_RUN`,
   autoCompactAtPercent: `${ENV_PREFIX}AUTO_COMPACT_AT_PERCENT`,
@@ -118,6 +121,7 @@ export type ConfigLayer = {
   toolBackground?: CodexToolBackground;
   shellTool?: CodexShellTool;
   imageGeneration?: boolean;
+  videoView?: boolean;
   imageDetail?: ImageDetail;
   webRun?: boolean;
   autoCompactAtPercent?: number | null;
@@ -137,6 +141,7 @@ export const DEFAULT_CONFIG: CodexCompatConfig = {
   toolBackground: "subtle",
   shellTool: "unified_exec",
   imageGeneration: true,
+  videoView: true,
   imageDetail: "auto",
   webRun: false,
   webSearch: "disabled",
@@ -233,6 +238,9 @@ export function parseEnvironmentConfig(environment: Environment = process.env): 
     CONFIG_ENVIRONMENT_VARIABLES.imageGeneration,
   );
   if (imageGeneration !== undefined) layer.imageGeneration = imageGeneration;
+
+  const videoView = environmentBoolean(environment, CONFIG_ENVIRONMENT_VARIABLES.videoView);
+  if (videoView !== undefined) layer.videoView = videoView;
 
   const imageDetail = environmentEnum(
     environment,
@@ -333,6 +341,9 @@ export function parseConfig(value: unknown): ConfigLayer {
   const imageGeneration = value["imageGeneration"];
   if (isBoolean(imageGeneration)) layer.imageGeneration = imageGeneration;
 
+  const videoView = value["videoView"];
+  if (isBoolean(videoView)) layer.videoView = videoView;
+
   const imageDetail = value["imageDetail"];
   if (Value.Check(IMAGE_DETAIL_SCHEMA, imageDetail)) {
     layer.imageDetail = imageDetail;
@@ -408,6 +419,7 @@ export function resolveConfig(
   if (merged.toolBackground) config.toolBackground = merged.toolBackground;
   if (merged.shellTool) config.shellTool = merged.shellTool;
   if (isBoolean(merged.imageGeneration)) config.imageGeneration = merged.imageGeneration;
+  if (isBoolean(merged.videoView)) config.videoView = merged.videoView;
   if (merged.imageDetail) config.imageDetail = merged.imageDetail;
   if (isBoolean(merged.webRun)) config.webRun = merged.webRun;
   if (isNumber(merged.autoCompactAtPercent)) {
@@ -454,6 +466,7 @@ export function configLayer(config: CodexCompatConfig): ConfigLayer {
     toolBackground: config.toolBackground,
     shellTool: config.shellTool,
     imageGeneration: config.imageGeneration,
+    videoView: config.videoView,
     imageDetail: config.imageDetail,
     webRun: config.webRun,
     autoCompactAtPercent: config.autoCompactAtPercent ?? null,
