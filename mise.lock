@@ -3,26 +3,26 @@
 lockfile_version = 1
 
 [[tools.betterleaks]]
-version = "1.10.1"
+version = "2.0.3"
 backend = "aqua:betterleaks/betterleaks"
-specifiers = ["1.10.1"]
+specifiers = ["2.0.3"]
 
 [tools.betterleaks."platforms.linux-arm64"]
-checksum = "sha256:62a63199f9f61a6b5e5a6f58f048493db20fbc8c770014f4d903a4d97886e1bf"
-url = "https://github.com/betterleaks/betterleaks/releases/download/v1.10.1/betterleaks_1.10.1_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/betterleaks/betterleaks/releases/assets/740237676"
+checksum = "sha256:8790663ed57553f56aa8b750773c745fc900a5bf88055a224317fea37f096927"
+url = "https://github.com/betterleaks/betterleaks/releases/download/v2.0.3/betterleaks_2.0.3_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/betterleaks/betterleaks/releases/assets/891866243"
 provenance = "cosign"
 
 [tools.betterleaks."platforms.linux-x64"]
-checksum = "sha256:c174b42d7aa60caf58c0c3e555c0e4bed01fe6b0d99a412bce777b5af4ce913e"
-url = "https://github.com/betterleaks/betterleaks/releases/download/v1.10.1/betterleaks_1.10.1_linux_x64.tar.gz"
-url_api = "https://api.github.com/repos/betterleaks/betterleaks/releases/assets/740237681"
+checksum = "sha256:08300905d9c526a19712779ba05084a734ed9fdcc633da72a8ec4a708a6ba2ac"
+url = "https://github.com/betterleaks/betterleaks/releases/download/v2.0.3/betterleaks_2.0.3_linux_x64.tar.gz"
+url_api = "https://api.github.com/repos/betterleaks/betterleaks/releases/assets/891866116"
 provenance = "cosign"
 
 [tools.betterleaks."platforms.macos-arm64"]
-checksum = "sha256:ca91eb3b006f15478411f235b5e2712fb15cea74f6701ebadc2364efe0af1403"
-url = "https://github.com/betterleaks/betterleaks/releases/download/v1.10.1/betterleaks_1.10.1_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/betterleaks/betterleaks/releases/assets/740237732"
+checksum = "sha256:66b4ee570aeb0a8183503c89f39c5f619a526756ddc07ceaf67e7903754b7fce"
+url = "https://github.com/betterleaks/betterleaks/releases/download/v2.0.3/betterleaks_2.0.3_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/betterleaks/betterleaks/releases/assets/891866110"
 provenance = "cosign"
 
 [[tools.cocogitto]]
@@ -45,6 +45,29 @@ checksum = "sha256:429303b6d68c6461aa221ab4de82b26d0bbcdee7127947ea9c7c411ab9bc5
 url = "https://github.com/cocogitto/cocogitto/releases/download/7.0.0/cocogitto-7.0.0-aarch64-apple-darwin.tar.gz"
 url_api = "https://api.github.com/repos/cocogitto/cocogitto/releases/assets/366659431"
 
+[[tools."github:jdx/arbitre"]]
+version = "3.1.0"
+backend = "github:jdx/arbitre"
+specifiers = ["3.1.0"]
+
+[tools."github:jdx/arbitre"."platforms.linux-arm64"]
+checksum = "sha256:e0adaa491c40591e6220c27c305124bcf9dde8d0c8dfd9264965a92e7b893156"
+url = "https://github.com/jdx/arbitre/releases/download/v3.1.0/arbitre_3.1.0_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/jdx/arbitre/releases/assets/903431484"
+provenance = "github-attestations"
+
+[tools."github:jdx/arbitre"."platforms.linux-x64"]
+checksum = "sha256:158fc62366da34cf3461e2b606ca64026c62bbc1c85b2e4b97d31a64ed9a13e9"
+url = "https://github.com/jdx/arbitre/releases/download/v3.1.0/arbitre_3.1.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/jdx/arbitre/releases/assets/903431481"
+provenance = "github-attestations"
+
+[tools."github:jdx/arbitre"."platforms.macos-arm64"]
+checksum = "sha256:930459d98e3006c5d1db3758971975f080d2e49600415a48c856d95f023f52e4"
+url = "https://github.com/jdx/arbitre/releases/download/v3.1.0/arbitre_3.1.0_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/jdx/arbitre/releases/assets/903431399"
+provenance = "github-attestations"
+
 [[tools.hk]]
 version = "2.18.0"
 backend = "packslip:github.com/jdx/hk"
@@ -64,29 +87,6 @@ signer = "sigstore-oidc:https://github.com/jdx/hk/.github/workflows/release.yml"
 checksum = "sha256:89beae745e524c261604c859eee0e90cff079dd5642dd89d71422eea5c5daa01"
 url = "https://github.com/jdx/hk/releases/download/v2.18.0/hk-aarch64-apple-darwin.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/hk/.github/workflows/release.yml"
-
-[[tools.jactionlint]]
-version = "2.7.2"
-backend = "github:jdx/jactionlint"
-specifiers = ["2.7.2"]
-
-[tools.jactionlint."platforms.linux-arm64"]
-checksum = "sha256:f12a21e1cee09c399eb74be4f949c046efe8a4662af872e2ef95e432611eaf0f"
-url = "https://github.com/jdx/jactionlint/releases/download/v2.7.2/jactionlint_2.7.2_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/jdx/jactionlint/releases/assets/876505784"
-provenance = "github-attestations"
-
-[tools.jactionlint."platforms.linux-x64"]
-checksum = "sha256:6b5a37621126f35ff232f1f05fe1967e737e54365f1e76dd57a6016df1dd55fa"
-url = "https://github.com/jdx/jactionlint/releases/download/v2.7.2/jactionlint_2.7.2_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/jdx/jactionlint/releases/assets/876505790"
-provenance = "github-attestations"
-
-[tools.jactionlint."platforms.macos-arm64"]
-checksum = "sha256:f7bc3de68558806d455a986b453a5c8a00181320199aff81e1888b2baddb6f08"
-url = "https://github.com/jdx/jactionlint/releases/download/v2.7.2/jactionlint_2.7.2_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/jdx/jactionlint/releases/assets/876506001"
-provenance = "github-attestations"
 
 [[tools.node]]
 version = "22.24.0"

@@ -8,9 +8,9 @@ minimum_release_age = "7d"
 node = "22.24.0"
 npm = "11.21.3"
 hk = { version = "2.18.0", workflow = "release.yml", postinstall = "hk install --mise" }
-betterleaks = "1.10.1"
+betterleaks = "2.0.3"
 cocogitto = "7.0.0"
-jactionlint = "2.7.2"
+"github:jdx/arbitre" = "3.1.0"
 zizmor = "1.33.1"
 
 [shell_alias]
