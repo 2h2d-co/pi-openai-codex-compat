@@ -50,20 +50,20 @@
   "devDependencies": {
     "@2h2d/oxlint-config": "0.1.10",
     "@2h2d/ts-config": "0.0.1",
-    "@earendil-works/pi-ai": "1.11.0",
-    "@earendil-works/pi-coding-agent": "1.11.0",
-    "@earendil-works/pi-tui": "1.11.0",
+    "@earendil-works/pi-ai": "1.12.0",
+    "@earendil-works/pi-coding-agent": "1.12.0",
+    "@earendil-works/pi-tui": "1.12.0",
     "@types/node": "22.20.8",
     "oxfmt": "0.83.0",
     "oxlint": "1.98.0",
     "oxlint-tsgolint": "7.0.2009",
-    "typebox": "1.4.9",
+    "typebox": "1.4.10",
     "typescript": "7.0.2"
   },
   "peerDependencies": {
-    "@earendil-works/pi-ai": ">=1.11.0 <1.12.0",
-    "@earendil-works/pi-coding-agent": ">=1.11.0 <1.12.0",
-    "@earendil-works/pi-tui": ">=1.11.0 <1.12.0",
+    "@earendil-works/pi-ai": ">=1.12.0 <1.13.0",
+    "@earendil-works/pi-coding-agent": ">=1.12.0 <1.13.0",
+    "@earendil-works/pi-tui": ">=1.12.0 <1.13.0",
     "typebox": "*"
   },
   "engines": {
