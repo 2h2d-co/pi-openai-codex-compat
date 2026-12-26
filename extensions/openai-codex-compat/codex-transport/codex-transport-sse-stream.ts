@@ -55,7 +55,10 @@ export async function* parseSse(
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
-  const onAbort = () => void cancelReaderBestEffort(reader);
+  const onAbort = () => {
+    // oxlint-disable-next-line typescript/no-floating-promises -- cancelReaderBestEffort never rejects.
+    void cancelReaderBestEffort(reader);
+  };
   signal?.addEventListener("abort", onAbort, { once: true });
 
   try {
