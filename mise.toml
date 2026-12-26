@@ -5,8 +5,8 @@ locked = true
 minimum_release_age = "7d"
 
 [tools]
-node = "22.24.0"
-npm = "11.21.3"
+node = "26.15.1"
+npm = "12.2.3"
 hk = { version = "2.18.0", workflow = "release.yml", postinstall = "hk install --mise" }
 betterleaks = "2.0.3"
 cocogitto = "7.0.0"

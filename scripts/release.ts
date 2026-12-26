@@ -239,10 +239,13 @@ async function readExpectedPackageFiles(): Promise<string[]> {
 
 function parsePackResult(output: string): PackResult {
   const parsed: unknown = JSON.parse(output);
-  if (!Array.isArray(parsed) || parsed.length !== 1) {
+  // npm 12 keys the result by package name.
+  const packages: unknown[] =
+    typeof parsed === "object" && parsed !== null ? Object.values(parsed) : [];
+  if (packages.length !== 1) {
     throw new Error("npm pack did not report exactly one package.");
   }
-  const result: unknown = parsed[0];
+  const result = packages[0];
   if (!Value.Check(PACK_RESULT_SCHEMA, result)) {
     throw new Error("npm pack returned invalid package metadata.");
   }

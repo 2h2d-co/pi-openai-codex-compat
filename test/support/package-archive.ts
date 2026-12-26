@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { realpath, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { requireJsonRecords } from "../../extensions/openai-codex-compat/codex-protocol.ts";
+import {
+  requireJsonRecord,
+  requireJsonRecords,
+} from "../../extensions/openai-codex-compat/codex-protocol.ts";
 
 export type PackageArchive = {
   /** Absolute path of the archive under test. */
@@ -35,19 +38,24 @@ export async function packageArchive(
     );
     archive = await realpath(candidate);
   } else {
+    // npm 12 keys the result by package name.
     const packed = requireJsonRecords(
-      JSON.parse(
-        execFileSync(
-          "npm",
-          [
-            "pack",
-            "--json",
-            "--ignore-scripts",
-            "--allow-directory=all",
-            "--pack-destination",
-            temporary,
-          ],
-          { cwd: root, encoding: "utf8" },
+      Object.values(
+        requireJsonRecord(
+          JSON.parse(
+            execFileSync(
+              "npm",
+              [
+                "pack",
+                "--json",
+                "--ignore-scripts",
+                "--allow-directory=all",
+                "--pack-destination",
+                temporary,
+              ],
+              { cwd: root, encoding: "utf8" },
+            ),
+          ),
         ),
       ),
     );

@@ -125,14 +125,14 @@ async function runRelease(
             packCount === 2 ? (scenario.rebuildContents ?? candidate) : candidate,
           );
           observed.archives.push(archive);
-          stdout = JSON.stringify([
-            {
+          stdout = JSON.stringify({
+            "pi-openai-codex-compat": {
               name: "pi-openai-codex-compat",
               version: releaseVersion,
               filename,
               files: packageFiles,
             },
-          ]);
+          });
         } else if (verb === "run") {
           assert.equal(operation, liveCommand);
           const archive = options.env?.["PI_CODEX_PACKAGE_ARCHIVE"];

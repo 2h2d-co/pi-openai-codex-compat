@@ -71,11 +71,11 @@ jobs:
             const chunks = [];
             process.stdin.on("data", (chunk) => chunks.push(chunk));
             process.stdin.on("end", () => {
-              const result = JSON.parse(Buffer.concat(chunks).toString());
-              if (!Array.isArray(result) || result.length !== 1 || typeof result[0]?.filename !== "string") {
+              const packages = Object.values(JSON.parse(Buffer.concat(chunks).toString()));
+              if (packages.length !== 1 || typeof packages[0]?.filename !== "string") {
                 throw new Error("npm pack did not report exactly one package archive");
               }
-              process.stdout.write(result[0].filename);
+              process.stdout.write(packages[0].filename);
             });
           ' <<< "$pack_output")
           archive="$package_dir/$archive_name"
