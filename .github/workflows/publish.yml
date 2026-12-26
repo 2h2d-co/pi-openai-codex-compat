@@ -34,9 +34,9 @@ jobs:
           ref: ${{ github.sha }}
 
       - name: Set up Node.js and npm
-        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: "2026.12.6"
+          version: "2026.12.10"
           install_args: --locked
           cache: false
 
@@ -145,15 +145,15 @@ jobs:
       - name: Set up npm publishing client
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          # Node.js 26.15.0 bundles npm 11.21.3, which this job uses as the publishing
+          # Node.js 26.15.1 bundles npm 11.21.3, which this job uses as the publishing
           # client instead of the Mise-pinned project npm that the build and release
           # jobs use; the version check below pins the bundled client.
-          node-version: "26.15.0"
+          node-version: "26.15.1"
           package-manager-cache: false
 
       - name: Verify npm publishing client
         run: |
-          test "$(node --version)" = v26.15.0
+          test "$(node --version)" = v26.15.1
           test "$(npm --version)" = 11.21.3
 
       - name: Download package archive
@@ -369,9 +369,9 @@ jobs:
           ref: ${{ github.sha }}
 
       - name: Set up Node.js and npm
-        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: "2026.12.6"
+          version: "2026.12.10"
           install_args: --locked
           cache: false
 
