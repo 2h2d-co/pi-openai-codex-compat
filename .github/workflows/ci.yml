@@ -17,7 +17,7 @@ jobs:
   validate:
     name: Validate
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 13
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,11 +43,34 @@ jobs:
       - name: Test
         run: npm test
 
-      - name: Test on Node.js 24
-        run: mise run test:node24
-
-      - name: Test on Node.js 22
-        run: mise run test:node22
-
       - name: Inspect package
         run: npm run pack:dry
+
+  test-supported-node:
+    name: Test on Node.js ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 13
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["24", "22"]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up tools
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: "2026.12.10"
+          install_args: --locked
+          cache: false
+
+      - name: Install dependencies and Git hooks
+        run: mise run init
+
+      - name: Test
+        env:
+          NODE_LINE: ${{ matrix.node }}
+        run: mise run "test:node$NODE_LINE"
