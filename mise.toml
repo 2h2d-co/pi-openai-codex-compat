@@ -5,7 +5,7 @@ locked = true
 minimum_release_age = "7d"
 
 [tools]
-node = "26.15.1"
+node = ["26.15.1", "24.24.0", "22.24.0"]
 npm = "12.2.3"
 hk = { version = "2.18.0", workflow = "release.yml", postinstall = "hk install --mise" }
 betterleaks = "2.0.3"
@@ -19,8 +19,25 @@ zizmor = "1.33.1"
 
 [tasks.check]
 description = "Run all non-writing quality checks and tests"
-run = ["hk check --all --check", "npm test", "npm audit", "npm run pack:dry"]
+run = [
+  "hk check --all --check",
+  "npm test",
+  "mise run test:node24",
+  "mise run test:node22",
+  "npm audit",
+  "npm run pack:dry",
+]
 
 [tasks.init]
 description = "Install locked dependencies and Git hooks"
 run = ["npm ci --ignore-scripts", "hk install --mise"]
+
+[tasks."test:node24"]
+description = "Run the tests on Node.js 24"
+tools = { node = "24.24.0" }
+run = "npm test"
+
+[tasks."test:node22"]
+description = "Run the tests on Node.js 22, the oldest supported release line"
+tools = { node = "22.24.0" }
+run = "npm test"
